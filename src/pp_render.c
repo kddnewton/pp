@@ -73,10 +73,13 @@ pp_buf_init(pp_buf *buf) {
 
 static void
 buf_grow(pp_buf *buf, size_t need) {
-    if (buf->len + need <= buf->cap) return;
-    while (buf->len + need > buf->cap)
-        buf->cap *= 2;
-    buf->data = (char *) realloc(buf->data, buf->cap);
+    size_t required = buf->len + need;
+    if (required <= buf->cap) return;
+    /* Round up to next power of two. */
+    size_t cap = buf->cap;
+    while (cap < required) cap *= 2;
+    buf->cap = cap;
+    buf->data = (char *) realloc(buf->data, cap);
 }
 
 void

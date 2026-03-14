@@ -4,10 +4,19 @@
  * Every constructor computes and caches `flat_width`: the number of
  * columns the subtree occupies when rendered in flat mode.  This lets
  * the layout engine decide GROUP flat/break in O(1).
+ *
+ * Several constructors normalize at construction time to avoid creating
+ * nodes that would be no-ops for the renderer:
+ *   concat(nil, x) → x,  concat(x, nil) → x
+ *   nest(0, x)     → x
+ *   group(x)       → x   when x contains a hardline (always breaks anyway)
  */
 
 #include "pp/internal.h"
 #include <string.h>
+
+/* Singleton nil — immutable, never freed, avoids arena allocation. */
+static pp_doc nil_singleton = { PP_NIL, 0, {{ NULL, 0 }} };
 
 static pp_doc *
 doc_new(pp_arena *arena, pp_tag tag) {
@@ -28,8 +37,8 @@ flat_width_add(uint32_t lhs, uint32_t rhs) {
 
 pp_doc *
 pp_nil(pp_arena *arena) {
-    /* flat_width = 0 (set by doc_new) */
-    return doc_new(arena, PP_NIL);
+    (void) arena;
+    return &nil_singleton;
 }
 
 pp_doc *
@@ -71,6 +80,8 @@ pp_softline(pp_arena *arena) {
 
 pp_doc *
 pp_nest(pp_arena *arena, int indent, pp_doc *doc) {
+    if (indent == 0) return doc;
+
     pp_doc *node = doc_new(arena, PP_NEST);
     if (!node) return NULL;
     node->data.nest.indent = indent;
@@ -81,6 +92,9 @@ pp_nest(pp_arena *arena, int indent, pp_doc *doc) {
 
 pp_doc *
 pp_concat(pp_arena *arena, pp_doc *left, pp_doc *right) {
+    if (left->tag == PP_NIL) return right;
+    if (right->tag == PP_NIL) return left;
+
     pp_doc *node = doc_new(arena, PP_CONCAT);
     if (!node) return NULL;
     node->data.concat.left  = left;
@@ -100,6 +114,10 @@ pp_concat_many(pp_arena *arena, pp_doc **docs, size_t count) {
 
 pp_doc *
 pp_group(pp_arena *arena, pp_doc *doc) {
+    /* A group around a hardline-containing subtree always breaks —
+       skip the wrapper since BREAK mode is the default. */
+    if (doc->flat_width == PP_WIDTH_INF) return doc;
+
     pp_doc *node = doc_new(arena, PP_GROUP);
     if (!node) return NULL;
     node->data.group.doc = doc;
