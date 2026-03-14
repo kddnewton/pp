@@ -27,7 +27,7 @@ pp_doc *
 pp_text_len(pp_arena *arena, const char *str, size_t len) {
     pp_doc *node = doc_new(arena, PP_TEXT);
     if (!node) return NULL;
-    node->data.text.str = pp_arena_strdup(arena, str, len);
+    node->data.text.str = str;
     node->data.text.len = len;
     return node;
 }

@@ -4,7 +4,6 @@
 
 #include "pp/internal.h"
 #include <stdlib.h>
-#include <string.h>
 
 static pp_block *
 block_new(size_t capacity) {
@@ -103,13 +102,4 @@ pp_arena_alloc(pp_arena *arena, size_t size, size_t align) {
 
     nb->used = size;
     return nb->data;
-}
-
-char *
-pp_arena_strdup(pp_arena *arena, const char *src, size_t len) {
-    char *copy = (char *)pp_arena_alloc(arena, len + 1, PP_ALIGNOF(char));
-    if (!copy) return NULL;
-    memcpy(copy, src, len);
-    copy[len] = '\0';
-    return copy;
 }

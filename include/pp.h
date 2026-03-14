@@ -35,10 +35,11 @@ void      pp_arena_reset(pp_arena *arena);   /* reuse memory without freeing */
 /* The empty document. */
 pp_doc *pp_nil(pp_arena *arena);
 
-/* A literal string (the arena copies the bytes). */
+/* A literal string (borrowed — must outlive the document tree). */
 pp_doc *pp_text(pp_arena *arena, const char *str);
 
-/* A literal string with explicit length (allows embedded NULs). */
+/* A literal string with explicit length (borrowed — must outlive the
+   document tree; allows embedded NULs). */
 pp_doc *pp_text_len(pp_arena *arena, const char *str, size_t len);
 
 /* A line break; when flattened by group(), becomes a single space. */

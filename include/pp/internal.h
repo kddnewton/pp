@@ -53,9 +53,6 @@ struct pp_arena {
 /* Allocate `size` bytes with the given `align`ment from the arena. */
 void *pp_arena_alloc(pp_arena *arena, size_t size, size_t align);
 
-/* Copy a string into the arena and NUL-terminate it. */
-char *pp_arena_strdup(pp_arena *arena, const char *str, size_t len);
-
 /*
  * Document node tags (mirrors Wadler's algebraic data type).
  */

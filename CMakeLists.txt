@@ -15,6 +15,10 @@ if(PP_SANITIZERS)
     set(CMAKE_SHARED_LINKER_FLAGS_DEBUG "${CMAKE_SHARED_LINKER_FLAGS_DEBUG} ${SAN_FLAGS}")
 endif()
 
+# Profiling build type: Release optimizations + gprof instrumentation.
+set(CMAKE_C_FLAGS_PROFILE "-O2 -g -pg" CACHE STRING "Flags for Profile build")
+set(CMAKE_EXE_LINKER_FLAGS_PROFILE "-pg" CACHE STRING "Linker flags for Profile build")
+
 add_library(pp STATIC
     src/pp_arena.c
     src/pp_doc.c
@@ -30,3 +34,6 @@ enable_testing()
 add_executable(test_pp tests/test_pp.c)
 target_link_libraries(test_pp PRIVATE pp)
 add_test(NAME test_pp COMMAND test_pp)
+
+add_executable(bench_pp tests/bench_pp.c)
+target_link_libraries(bench_pp PRIVATE pp)
