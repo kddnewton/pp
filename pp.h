@@ -137,9 +137,9 @@ PP_API size_t pp_render_to(pp_doc *doc, uint32_t width, char *buf, size_t bufsiz
 
 #endif /* PP_H */
 
-/* ===================================================================== */
-/*  IMPLEMENTATION                                                        */
-/* ===================================================================== */
+/* ========================================================================== */
+/*  IMPLEMENTATION                                                            */
+/* ========================================================================== */
 
 #ifdef PP_IMPLEMENTATION
 #ifndef PP_IMPLEMENTATION_INCLUDED
@@ -156,9 +156,9 @@ PP_API size_t pp_render_to(pp_doc *doc, uint32_t width, char *buf, size_t bufsiz
 #  define PP__UNLIKELY(x) (x)
 #endif
 
-/* ------------------------------------------------------------------ */
-/*  Portable alignof                                                   */
-/* ------------------------------------------------------------------ */
+/* -------------------------------------------------------------------------- */
+/*  Portable alignof                                                          */
+/* -------------------------------------------------------------------------- */
 
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 #  include <stdalign.h>
@@ -170,6 +170,37 @@ PP_API size_t pp_render_to(pp_doc *doc, uint32_t width, char *buf, size_t bufsiz
 #else
 #  define PP__ALIGNOF(T) offsetof(struct { char c_; T t_; }, t_)
 #endif
+
+/* -------------------------------------------------------------------------- */
+/*  Tagged pointers                                                           */
+/*                                                                            */
+/*  On 64-bit, pp_doc* is either a real heap pointer (low 3 bits = 0          */
+/*  due to 8-byte alignment) or a tagged value encoding a leaf node           */
+/*  directly in the pointer — no allocation, no dereference.                  */
+/*                                                                            */
+/*  Tag  Bits 0-2   Meaning         Payload                                   */
+/*  ---- --------   -------         -------                                   */
+/*  000  real ptr   heap pp_doc     dereference normally                      */
+/*  001  nil        empty doc       none                                      */
+/*  010  line       flat→space      none                                      */
+/*  011  hardline   always breaks   none                                      */
+/*  100  softline   flat→empty      none                                      */
+/*  101  itext      inline text     bits 3-5 = len, bits 8+ = chars           */
+/* -------------------------------------------------------------------------- */
+
+#define PP__TAG_MASK     ((uintptr_t) 7)
+#define PP__TAG_PTR      ((uintptr_t) 0)
+#define PP__TAG_NIL      ((uintptr_t) 1)
+#define PP__TAG_LINE     ((uintptr_t) 2)
+#define PP__TAG_HARDLINE ((uintptr_t) 3)
+#define PP__TAG_SOFTLINE ((uintptr_t) 4)
+#define PP__TAG_ITEXT    ((uintptr_t) 5)
+
+#define PP__MAX_ITEXT    ((sizeof(uintptr_t) >= 8) ? 7 : 3)
+
+#define PP__GET_TAG(p)   ((uintptr_t) (p) & PP__TAG_MASK)
+#define PP__IS_TAGGED(p) (PP__GET_TAG(p) != PP__TAG_PTR)
+#define PP__IS_NIL(p)    (PP__GET_TAG(p) == PP__TAG_NIL)
 
 /* ------------------------------------------------------------------ */
 /*  Internal types                                                     */
@@ -222,6 +253,26 @@ struct pp_doc {
         struct { pp_doc *doc; }                       suffix;
     } data;
 };
+
+/* Tagged-pointer helpers (need struct pp_doc to be complete). */
+
+static inline pp_doc *
+pp__make_itext(const char *str, uint32_t len) {
+    uintptr_t val = PP__TAG_ITEXT | ((uintptr_t) len << 3);
+    for (uint32_t idx = 0; idx < len; idx++)
+        val |= ((uintptr_t) (unsigned char) str[idx]) << (8 + idx * 8);
+    return (pp_doc *) val;
+}
+
+static inline uint32_t
+pp__get_flat_width(pp_doc *doc) {
+    uintptr_t val = (uintptr_t) doc;
+    uintptr_t tag = val & PP__TAG_MASK;
+    if (PP__LIKELY(tag == PP__TAG_PTR)) return doc->flat_width;
+    if (tag == PP__TAG_ITEXT) return (uint32_t) ((val >> 3) & 7);
+    if (tag == PP__TAG_HARDLINE) return PP__WIDTH_INF;
+    return (tag == PP__TAG_LINE) ? 1 : 0;  /* line=1, nil/softline=0 */
+}
 
 /* ------------------------------------------------------------------ */
 /*  Arena allocator                                                    */
@@ -327,11 +378,6 @@ pp__arena_alloc(pp_arena *arena, size_t size, size_t align) {
 /*  Document constructors                                              */
 /* ------------------------------------------------------------------ */
 
-static pp_doc pp__nil_singleton      = { PP__NIL,      0,              {{ NULL, 0 }} };
-static pp_doc pp__line_singleton     = { PP__LINE,     1,              {{ NULL, 0 }} };
-static pp_doc pp__hardline_singleton = { PP__HARDLINE, PP__WIDTH_INF,  {{ NULL, 0 }} };
-static pp_doc pp__softline_singleton = { PP__SOFTLINE, 0,              {{ NULL, 0 }} };
-
 static inline pp_doc *
 pp__doc_new(pp_arena *arena, pp__tag tag) {
     pp_doc *node = (pp_doc *) pp__arena_alloc(arena, sizeof(pp_doc), PP__ALIGNOF(pp_doc));
@@ -350,7 +396,7 @@ pp__flat_width_add(uint32_t lhs, uint32_t rhs) {
 PP_API pp_doc *
 pp_nil(pp_arena *arena) {
     (void) arena;
-    return &pp__nil_singleton;
+    return (pp_doc *) PP__TAG_NIL;
 }
 
 PP_API pp_doc *
@@ -360,6 +406,8 @@ pp_text(pp_arena *arena, const char *str) {
 
 PP_API pp_doc *
 pp_text_len(pp_arena *arena, const char *str, size_t len) {
+    if (len == 0) return pp_nil(arena);
+    if (len <= PP__MAX_ITEXT) return pp__make_itext(str, (uint32_t) len);
     pp_doc *node = pp__doc_new(arena, PP__TEXT);
     if (!node) return NULL;
     node->data.text.str = str;
@@ -371,19 +419,19 @@ pp_text_len(pp_arena *arena, const char *str, size_t len) {
 PP_API pp_doc *
 pp_line(pp_arena *arena) {
     (void) arena;
-    return &pp__line_singleton;
+    return (pp_doc *) PP__TAG_LINE;
 }
 
 PP_API pp_doc *
 pp_hardline(pp_arena *arena) {
     (void) arena;
-    return &pp__hardline_singleton;
+    return (pp_doc *) PP__TAG_HARDLINE;
 }
 
 PP_API pp_doc *
 pp_softline(pp_arena *arena) {
     (void) arena;
-    return &pp__softline_singleton;
+    return (pp_doc *) PP__TAG_SOFTLINE;
 }
 
 PP_API pp_doc *
@@ -393,7 +441,7 @@ pp_nest(pp_arena *arena, uint32_t indent, pp_doc *doc) {
     if (!node) return NULL;
     node->data.nest.indent = indent;
     node->data.nest.doc    = doc;
-    node->flat_width = doc->flat_width;
+    node->flat_width = pp__get_flat_width(doc);
     return node;
 }
 
@@ -402,19 +450,20 @@ pp_dedent(pp_arena *arena, pp_doc *doc) {
     pp_doc *node = pp__doc_new(arena, PP__DEDENT);
     if (!node) return NULL;
     node->data.dedent.doc = doc;
-    node->flat_width = doc->flat_width;
+    node->flat_width = pp__get_flat_width(doc);
     return node;
 }
 
 PP_API pp_doc *
 pp_concat(pp_arena *arena, pp_doc *left, pp_doc *right) {
-    if (left->tag == PP__NIL) return right;
-    if (right->tag == PP__NIL) return left;
+    if (PP__IS_NIL(left)) return right;
+    if (PP__IS_NIL(right)) return left;
     pp_doc *node = pp__doc_new(arena, PP__CONCAT);
     if (!node) return NULL;
     node->data.concat.left  = left;
     node->data.concat.right = right;
-    node->flat_width = pp__flat_width_add(left->flat_width, right->flat_width);
+    node->flat_width = pp__flat_width_add(pp__get_flat_width(left),
+                                          pp__get_flat_width(right));
     return node;
 }
 
@@ -432,7 +481,7 @@ pp_group(pp_arena *arena, pp_doc *doc) {
     pp_doc *node = pp__doc_new(arena, PP__GROUP);
     if (!node) return NULL;
     node->data.group.doc = doc;
-    node->flat_width = doc->flat_width;
+    node->flat_width = pp__get_flat_width(doc);
     return node;
 }
 
@@ -442,7 +491,7 @@ pp_alt(pp_arena *arena, pp_doc *flat_doc, pp_doc *break_doc) {
     if (!node) return NULL;
     node->data.alt.flat_doc  = flat_doc;
     node->data.alt.break_doc = break_doc;
-    node->flat_width = flat_doc->flat_width;
+    node->flat_width = pp__get_flat_width(flat_doc);
     return node;
 }
 
@@ -700,95 +749,114 @@ pp__layout(pp_doc *doc, uint32_t width, pp__buf *buf) {
         pp_doc *node = work.doc;
 
         /*
+         * Dispatch: check for tagged pointers first (no dereference),
+         * then fall through to the real-pointer switch.
+         *
          * Tail-chase: CONCAT, NEST, DEDENT, GROUP, and ALT follow their
-         * child directly instead of pushing onto the stack and popping it
-         * right back.  Only CONCAT pushes (the right child); all other
-         * single-child wrappers modify indent/mode in place and jump back.
+         * child directly via goto instead of push+pop.
          */
-dispatch:
-        switch (node->tag) {
-        case PP__NIL:
-            break;
+dispatch: ;
+        uintptr_t pp__val = (uintptr_t) node;
+        uintptr_t pp__tag = pp__val & PP__TAG_MASK;
 
-        case PP__TEXT:
-            pp__buf_append(buf, node->data.text.str, node->data.text.len);
-            col += (uint32_t) node->data.text.len;
-            break;
+        if (PP__LIKELY(pp__tag == PP__TAG_PTR)) {
+            /* Real heap pointer — full switch dispatch. */
+            switch (node->tag) {
+            case PP__TEXT:
+                pp__buf_append(buf, node->data.text.str, node->data.text.len);
+                col += (uint32_t) node->data.text.len;
+                break;
 
-        case PP__LINE:
-            if (mode == PP__MODE_FLAT) {
-                pp__buf_push(buf, ' ');
-                col += 1;
-            } else if (PP__UNLIKELY(suffixes.count > 0)) {
-                pp__flush_suffixes(&stack, &suffixes, indent, mode);
-            } else {
+            case PP__RAW_NEWLINE:
                 pp__emit_newline_indent(buf, indent);
                 col = indent;
+                break;
+
+            case PP__NEST:
+                indent += node->data.nest.indent;
+                node = node->data.nest.doc;
+                goto dispatch;
+
+            case PP__DEDENT:
+                indent = 0;
+                node = node->data.dedent.doc;
+                goto dispatch;
+
+            case PP__CONCAT:
+                pp__stack_push(&stack, indent, mode, node->data.concat.right);
+                node = node->data.concat.left;
+                goto dispatch;
+
+            case PP__GROUP: {
+                uint32_t fw = pp__get_flat_width(node->data.group.doc);
+                mode = (fw != PP__WIDTH_INF && col + fw <= width)
+                     ? PP__MODE_FLAT : PP__MODE_BREAK;
+                node = node->data.group.doc;
+                goto dispatch;
             }
-            break;
 
-        case PP__SOFTLINE:
-            if (mode == PP__MODE_FLAT) {
-                /* nothing */
-            } else if (PP__UNLIKELY(suffixes.count > 0)) {
-                pp__flush_suffixes(&stack, &suffixes, indent, mode);
-            } else {
-                pp__emit_newline_indent(buf, indent);
-                col = indent;
+            case PP__ALT:
+                node = (mode == PP__MODE_FLAT)
+                     ? node->data.alt.flat_doc : node->data.alt.break_doc;
+                goto dispatch;
+
+            case PP__LINE_SUFFIX:
+                pp__suffix_push(&suffixes, indent, mode, node->data.suffix.doc);
+                break;
+
+            case PP__BREAK_PARENT:
+                if (suffixes.count > 0)
+                    pp__flush_suffixes(&stack, &suffixes, indent, mode);
+                break;
+
+            default: /* PP__NIL and any future leaf tags */
+                break;
             }
-            break;
-
-        case PP__HARDLINE:
-            if (PP__UNLIKELY(suffixes.count > 0)) {
-                pp__flush_suffixes(&stack, &suffixes, indent, mode);
-            } else {
-                pp__emit_newline_indent(buf, indent);
-                col = indent;
+        } else switch (pp__tag) {
+            case PP__TAG_ITEXT: {
+                uint32_t len = (uint32_t) ((pp__val >> 3) & 7);
+                char tmp[7];
+                for (uint32_t idx = 0; idx < len; idx++)
+                    tmp[idx] = (char) (pp__val >> (8 + idx * 8));
+                pp__buf_append(buf, tmp, len);
+                col += len;
+                break;
             }
-            break;
 
-        case PP__RAW_NEWLINE:
-            pp__emit_newline_indent(buf, indent);
-            col = indent;
-            break;
+            case PP__TAG_LINE:
+                if (mode == PP__MODE_FLAT) {
+                    pp__buf_push(buf, ' ');
+                    col += 1;
+                } else if (PP__UNLIKELY(suffixes.count > 0)) {
+                    pp__flush_suffixes(&stack, &suffixes, indent, mode);
+                } else {
+                    pp__emit_newline_indent(buf, indent);
+                    col = indent;
+                }
+                break;
 
-        case PP__NEST:
-            indent += node->data.nest.indent;
-            node = node->data.nest.doc;
-            goto dispatch;
+            case PP__TAG_HARDLINE:
+                if (PP__UNLIKELY(suffixes.count > 0)) {
+                    pp__flush_suffixes(&stack, &suffixes, indent, mode);
+                } else {
+                    pp__emit_newline_indent(buf, indent);
+                    col = indent;
+                }
+                break;
 
-        case PP__DEDENT:
-            indent = 0;
-            node = node->data.dedent.doc;
-            goto dispatch;
+            case PP__TAG_SOFTLINE:
+                if (mode != PP__MODE_FLAT) {
+                    if (PP__UNLIKELY(suffixes.count > 0)) {
+                        pp__flush_suffixes(&stack, &suffixes, indent, mode);
+                    } else {
+                        pp__emit_newline_indent(buf, indent);
+                        col = indent;
+                    }
+                }
+                break;
 
-        case PP__CONCAT:
-            /* Push right, tail-chase left. */
-            pp__stack_push(&stack, indent, mode, node->data.concat.right);
-            node = node->data.concat.left;
-            goto dispatch;
-
-        case PP__GROUP: {
-            uint32_t fw = node->data.group.doc->flat_width;
-            mode = (fw != PP__WIDTH_INF && col + fw <= width)
-                 ? PP__MODE_FLAT : PP__MODE_BREAK;
-            node = node->data.group.doc;
-            goto dispatch;
-        }
-
-        case PP__ALT:
-            node = (mode == PP__MODE_FLAT)
-                 ? node->data.alt.flat_doc : node->data.alt.break_doc;
-            goto dispatch;
-
-        case PP__LINE_SUFFIX:
-            pp__suffix_push(&suffixes, indent, mode, node->data.suffix.doc);
-            break;
-
-        case PP__BREAK_PARENT:
-            if (suffixes.count > 0)
-                pp__flush_suffixes(&stack, &suffixes, indent, mode);
-            break;
+            default: /* PP__TAG_NIL: do nothing */
+                break;
         }
     }
 
