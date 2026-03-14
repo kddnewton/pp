@@ -2,6 +2,7 @@
  * test_pp.c — tests for the pretty printer library.
  */
 
+#define PP_IMPLEMENTATION
 #include "pp.h"
 #include <stdio.h>
 #include <stdlib.h>

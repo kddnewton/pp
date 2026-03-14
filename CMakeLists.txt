@@ -19,21 +19,15 @@ endif()
 set(CMAKE_C_FLAGS_PROFILE "-O2 -g -pg" CACHE STRING "Flags for Profile build")
 set(CMAKE_EXE_LINKER_FLAGS_PROFILE "-pg" CACHE STRING "Linker flags for Profile build")
 
-add_library(pp STATIC
-    src/pp_arena.c
-    src/pp_doc.c
-    src/pp_render.c
-)
-
-target_include_directories(pp
-    PUBLIC  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-)
+# Header-only library — just an include path, no source files.
+add_library(pp INTERFACE)
+target_include_directories(pp INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 
 enable_testing()
 
-add_executable(test_pp tests/test_pp.c)
+add_executable(test_pp test.c)
 target_link_libraries(test_pp PRIVATE pp)
 add_test(NAME test_pp COMMAND test_pp)
 
-add_executable(bench_pp tests/bench_pp.c)
+add_executable(bench_pp bench.c)
 target_link_libraries(bench_pp PRIVATE pp)

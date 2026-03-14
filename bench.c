@@ -8,6 +8,7 @@
  *   cmake -DCMAKE_BUILD_TYPE=Profile -DPP_SANITIZERS=OFF ..  (for gprof)
  */
 
+#define PP_IMPLEMENTATION
 #include "pp.h"
 #include <stdio.h>
 #include <stdlib.h>
