@@ -6,7 +6,6 @@
 #define PP_INTERNAL_H
 
 #include "pp.h"
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -67,6 +66,9 @@ typedef enum {
     PP_CONCAT,
     PP_GROUP,
     PP_ALT,
+    PP_LINE_SUFFIX,
+    PP_BREAK_PARENT,
+    PP_RAW_NEWLINE,    /* internal only — deferred newline during suffix flush */
 } pp_tag;
 
 /*
@@ -98,48 +100,10 @@ struct pp_doc {
 
         /* PP_ALT */
         struct { pp_doc *flat_doc; pp_doc *break_doc; } alt;
+
+        /* PP_LINE_SUFFIX */
+        struct { pp_doc *doc; } suffix;
     } data;
 };
-
-/*
- * Rendering internals — explicit stack to avoid deep recursion.
- */
-
-typedef enum {
-    PP_MODE_FLAT,
-    PP_MODE_BREAK,
-} pp_mode;
-
-/* A work item for the layout algorithm's stack. */
-typedef struct {
-    int      indent;
-    pp_mode  mode;
-    pp_doc  *doc;
-} pp_work;
-
-/* Growable stack of work items. */
-typedef struct {
-    pp_work *items;
-    size_t   count;
-    size_t   cap;
-} pp_stack;
-
-void pp_stack_init(pp_stack *stk);
-void pp_stack_push(pp_stack *stk, int indent, pp_mode mode, pp_doc *doc);
-pp_work pp_stack_pop(pp_stack *stk);
-void pp_stack_free(pp_stack *stk);
-
-/* Growable output buffer. */
-typedef struct {
-    char   *data;
-    size_t  len;
-    size_t  cap;
-} pp_buf;
-
-void   pp_buf_init(pp_buf *buf);
-void   pp_buf_push(pp_buf *buf, char ch);
-void   pp_buf_append(pp_buf *buf, const char *str, size_t len);
-char  *pp_buf_finish(pp_buf *buf);  /* NUL-terminates and returns data */
-void   pp_buf_free(pp_buf *buf);
 
 #endif /* PP_INTERNAL_H */

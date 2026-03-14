@@ -592,6 +592,29 @@ test_alt_nested(void) {
     return 0;
 }
 
+static int
+test_alt_with_hardline(void) {
+    pp_arena *arena = pp_arena_create();
+    /* PP_ALT inside a group that also has a hardline — the group must
+       still set BREAK mode so the alt picks break_doc. */
+    pp_doc *alt = pp_alt(arena,
+        pp_text(arena, "FLAT"),
+        pp_text(arena, "BREAK"));
+    pp_doc *doc = pp_group(arena,
+        pp_concat(arena, pp_text(arena, "a"),
+        pp_concat(arena, pp_hardline(arena),
+        pp_concat(arena, pp_text(arena, "b"),
+        pp_concat(arena, pp_hardline(arena), alt)))));
+
+    char *out = pp_render(doc, 80);
+    /* The hardline forces break mode, so alt must pick "BREAK". */
+    ASSERT_STR_EQ(out, "a\nb\nBREAK");
+    free(out);
+
+    pp_arena_destroy(arena);
+    return 0;
+}
+
 /* ------------------------------------------------------------------ */
 /*  Dedent (force column 0)                                            */
 /* ------------------------------------------------------------------ */
@@ -651,6 +674,119 @@ test_dedent_nested(void) {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Line suffix (heredoc support)                                      */
+/* ------------------------------------------------------------------ */
+
+static int
+test_line_suffix_heredoc(void) {
+    pp_arena *arena = pp_arena_create();
+    /* Ruby heredoc: foo(<<~HEREDOC)\n  hello\nHEREDOC\nnext */
+    pp_doc *heredoc_body = pp_dedent(arena,
+        pp_concat(arena, pp_hardline(arena),
+        pp_concat(arena, pp_text(arena, "  hello"),
+        pp_concat(arena, pp_hardline(arena),
+        pp_text(arena, "HEREDOC")))));
+
+    pp_doc *doc = pp_concat(arena, pp_text(arena, "foo("),
+                 pp_concat(arena, pp_text(arena, "<<~HEREDOC"),
+                 pp_concat(arena, pp_line_suffix(arena, heredoc_body),
+                 pp_concat(arena, pp_text(arena, ")"),
+                 pp_concat(arena, pp_hardline(arena),
+                 pp_text(arena, "next"))))));
+
+    char *out = pp_render(doc, 80);
+    ASSERT_STR_EQ(out, "foo(<<~HEREDOC)\n  hello\nHEREDOC\nnext");
+    free(out);
+
+    pp_arena_destroy(arena);
+    return 0;
+}
+
+static int
+test_line_suffix_multiple(void) {
+    pp_arena *arena = pp_arena_create();
+    /* Two heredocs on the same line — both flushed at the next newline. */
+    pp_doc *body1 = pp_dedent(arena,
+        pp_concat(arena, pp_hardline(arena),
+        pp_concat(arena, pp_text(arena, "one"),
+        pp_concat(arena, pp_hardline(arena),
+        pp_text(arena, "H1")))));
+
+    pp_doc *body2 = pp_dedent(arena,
+        pp_concat(arena, pp_hardline(arena),
+        pp_concat(arena, pp_text(arena, "two"),
+        pp_concat(arena, pp_hardline(arena),
+        pp_text(arena, "H2")))));
+
+    pp_doc *doc = pp_concat(arena, pp_text(arena, "f("),
+                 pp_concat(arena, pp_text(arena, "<<~H1"),
+                 pp_concat(arena, pp_line_suffix(arena, body1),
+                 pp_concat(arena, pp_text(arena, ", "),
+                 pp_concat(arena, pp_text(arena, "<<~H2"),
+                 pp_concat(arena, pp_line_suffix(arena, body2),
+                 pp_concat(arena, pp_text(arena, ")"),
+                 pp_concat(arena, pp_hardline(arena),
+                 pp_text(arena, "done")))))))));
+
+    char *out = pp_render(doc, 80);
+    ASSERT_STR_EQ(out, "f(<<~H1, <<~H2)\none\nH1\ntwo\nH2\ndone");
+    free(out);
+
+    pp_arena_destroy(arena);
+    return 0;
+}
+
+static int
+test_break_parent(void) {
+    pp_arena *arena = pp_arena_create();
+    /* Suffix with no natural newline — break_parent forces flush. */
+    pp_doc *doc = pp_concat(arena, pp_text(arena, "before"),
+                 pp_concat(arena, pp_line_suffix(arena, pp_text(arena, " SUFFIX")),
+                 pp_concat(arena, pp_break_parent(arena),
+                 pp_text(arena, "after"))));
+
+    char *out = pp_render(doc, 80);
+    ASSERT_STR_EQ(out, "before SUFFIX\nafter");
+    free(out);
+
+    pp_arena_destroy(arena);
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Builder helpers                                                    */
+/* ------------------------------------------------------------------ */
+
+static int
+test_pp_cats(void) {
+    pp_arena *arena = pp_arena_create();
+    pp_doc *doc = pp_cats(arena,
+        pp_text(arena, "a"),
+        pp_text(arena, "b"),
+        pp_text(arena, "c"),
+        pp_text(arena, "d"));
+    char *out = pp_render(doc, 80);
+    ASSERT_STR_EQ(out, "abcd");
+    free(out);
+    pp_arena_destroy(arena);
+    return 0;
+}
+
+static int
+test_text_or_nil(void) {
+    pp_arena *arena = pp_arena_create();
+    pp_doc *doc = pp_cats(arena,
+        pp_text(arena, "hello"),
+        pp_text_or_nil(arena, NULL),
+        pp_text_or_nil(arena, " world"));
+    char *out = pp_render(doc, 80);
+    ASSERT_STR_EQ(out, "hello world");
+    free(out);
+    pp_arena_destroy(arena);
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
 /*  Main                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -688,8 +824,14 @@ main(void) {
     RUN(test_alt_flat);
     RUN(test_alt_break);
     RUN(test_alt_nested);
+    RUN(test_alt_with_hardline);
     RUN(test_dedent_embdoc);
     RUN(test_dedent_nested);
+    RUN(test_line_suffix_heredoc);
+    RUN(test_line_suffix_multiple);
+    RUN(test_break_parent);
+    RUN(test_pp_cats);
+    RUN(test_text_or_nil);
 
     printf("\n%d / %d tests passed.\n", tests_passed, tests_run);
     return tests_passed == tests_run ? 0 : 1;

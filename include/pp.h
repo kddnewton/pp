@@ -81,6 +81,22 @@ pp_doc *pp_group(pp_arena *arena, pp_doc *doc);
                       line, text("end")))))  */
 pp_doc *pp_alt(pp_arena *arena, pp_doc *flat_doc, pp_doc *break_doc);
 
+/* Buffer `doc` and flush it just before the next line break.
+   Useful for content that must appear after the current line's text
+   but before the next line (e.g., Ruby heredoc bodies).
+   Example (Ruby heredoc):
+     concat(text("foo("), text("<<~HEREDOC"),
+            line_suffix(dedent(concat(hardline, text("  hello"),
+                                      hardline, text("HEREDOC")))),
+            text(")"), hardline, text("next"))
+   → "foo(<<~HEREDOC)\n  hello\nHEREDOC\nnext"                   */
+pp_doc *pp_line_suffix(pp_arena *arena, pp_doc *doc);
+
+/* Force a line break if there are pending line suffixes; no-op otherwise.
+   Insert this at points where buffered suffixes must be flushed even if
+   no natural line break follows (e.g., before EOF). */
+pp_doc *pp_break_parent(pp_arena *arena);
+
 /*
  * Convenience combinators
  */
@@ -94,6 +110,20 @@ pp_doc *pp_join(pp_arena *arena, pp_doc *sep, pp_doc **docs, size_t count);
 /* Surround: open <> nest(indent, line <> body) <> line <> close */
 pp_doc *pp_surround(pp_arena *arena, int indent,
                     pp_doc *open, pp_doc *body, pp_doc *close);
+
+/* Like text, but returns nil for NULL (useful for optional AST fields). */
+pp_doc *pp_text_or_nil(pp_arena *arena, const char *str);
+
+/*
+ * Concat helper macro — counts args automatically.
+ *
+ * Usage:  pp_cats(arena, text("a"), line(), text("b"), text("c"))
+ * Expands to pp_concat_many with a compound literal + sizeof trick.
+ */
+#define pp_cats(arena, ...) \
+    pp_concat_many((arena), \
+        (pp_doc *[]){ __VA_ARGS__ }, \
+        sizeof((pp_doc *[]){ __VA_ARGS__ }) / sizeof(pp_doc *))
 
 /*
  * Rendering

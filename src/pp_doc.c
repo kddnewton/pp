@@ -52,7 +52,7 @@ pp_text_len(pp_arena *arena, const char *str, size_t len) {
     if (!node) return NULL;
     node->data.text.str = str;
     node->data.text.len = len;
-    node->flat_width = (uint32_t) len;
+    node->flat_width = len > PP_WIDTH_INF ? PP_WIDTH_INF : (uint32_t) len;
     return node;
 }
 
@@ -123,10 +123,6 @@ pp_concat_many(pp_arena *arena, pp_doc **docs, size_t count) {
 
 pp_doc *
 pp_group(pp_arena *arena, pp_doc *doc) {
-    /* A group around a hardline-containing subtree always breaks —
-       skip the wrapper since BREAK mode is the default. */
-    if (doc->flat_width == PP_WIDTH_INF) return doc;
-
     pp_doc *node = doc_new(arena, PP_GROUP);
     if (!node) return NULL;
     node->data.group.doc = doc;
@@ -142,6 +138,23 @@ pp_alt(pp_arena *arena, pp_doc *flat_doc, pp_doc *break_doc) {
     node->data.alt.break_doc = break_doc;
     node->flat_width = flat_doc->flat_width;  /* flat mode uses flat_doc */
     return node;
+}
+
+pp_doc *
+pp_line_suffix(pp_arena *arena, pp_doc *doc) {
+    pp_doc *node = doc_new(arena, PP_LINE_SUFFIX);
+    if (!node) return NULL;
+    node->data.suffix.doc = doc;
+    /* Suffix content is deferred, so it contributes zero width to the
+       current line for flat-width purposes. */
+    node->flat_width = 0;
+    return node;
+}
+
+pp_doc *
+pp_break_parent(pp_arena *arena) {
+    return doc_new(arena, PP_BREAK_PARENT);
+    /* flat_width = 0 (set by doc_new) */
 }
 
 /*
@@ -170,4 +183,10 @@ pp_surround(pp_arena *arena, int indent,
                pp_nest(arena, indent,
                    pp_concat(arena, pp_line(arena), body)),
                pp_concat(arena, pp_line(arena), close)));
+}
+
+pp_doc *
+pp_text_or_nil(pp_arena *arena, const char *str) {
+    if (!str) return pp_nil(arena);
+    return pp_text(arena, str);
 }
