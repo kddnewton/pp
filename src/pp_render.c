@@ -12,8 +12,9 @@
  * In BREAK mode, LINE emits a newline + indentation.
  * In FLAT  mode, LINE emits a single space.
  *
- * GROUP tries the FLAT rendering first; if the flattened width exceeds
- * the remaining space on the line, it falls back to BREAK mode.
+ * GROUP decides flat vs break in O(1) by comparing the cached flat_width
+ * of its child against the remaining space on the line.  No tree walk
+ * or auxiliary stack is needed for the fits check.
  */
 
 #include "pp/internal.h"
@@ -28,7 +29,7 @@
 
 void
 pp_stack_init(pp_stack *stk) {
-    stk->items = (pp_work *)malloc(STACK_INIT_CAP * sizeof(pp_work));
+    stk->items = (pp_work *) malloc(STACK_INIT_CAP * sizeof(pp_work));
     stk->count = 0;
     stk->cap   = STACK_INIT_CAP;
 }
@@ -37,7 +38,7 @@ void
 pp_stack_push(pp_stack *stk, int indent, pp_mode mode, pp_doc *doc) {
     if (stk->count == stk->cap) {
         stk->cap *= 2;
-        stk->items = (pp_work *)realloc(stk->items, stk->cap * sizeof(pp_work));
+        stk->items = (pp_work *) realloc(stk->items, stk->cap * sizeof(pp_work));
     }
     stk->items[stk->count].indent = indent;
     stk->items[stk->count].mode   = mode;
@@ -65,7 +66,7 @@ pp_stack_free(pp_stack *stk) {
 
 void
 pp_buf_init(pp_buf *buf) {
-    buf->data = (char *)malloc(BUF_INIT_CAP);
+    buf->data = (char *) malloc(BUF_INIT_CAP);
     buf->len  = 0;
     buf->cap  = BUF_INIT_CAP;
 }
@@ -75,7 +76,7 @@ buf_grow(pp_buf *buf, size_t need) {
     if (buf->len + need <= buf->cap) return;
     while (buf->len + need > buf->cap)
         buf->cap *= 2;
-    buf->data = (char *)realloc(buf->data, buf->cap);
+    buf->data = (char *) realloc(buf->data, buf->cap);
 }
 
 void
@@ -106,85 +107,24 @@ pp_buf_free(pp_buf *buf) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Fits check — can the rest of the line fit in `remaining` columns?  */
-/* ------------------------------------------------------------------ */
-
-/*
- * `fits` checks whether a document rendered in flat mode would fit in
- * `remaining` columns.  It uses its own stack so as not to corrupt the
- * caller's layout stack.
- */
-static bool
-fits(int remaining, int indent, pp_doc *doc) {
-    pp_stack stk;
-    pp_stack_init(&stk);
-    pp_stack_push(&stk, indent, PP_MODE_FLAT, doc);
-
-    bool result = true;
-
-    while (stk.count > 0) {
-        if (remaining < 0) { result = false; break; }
-
-        pp_work work = pp_stack_pop(&stk);
-        pp_doc *node = work.doc;
-
-        switch (node->tag) {
-        case PP_NIL:
-            break;
-        case PP_TEXT:
-            remaining -= (int)node->data.text.len;
-            break;
-        case PP_LINE:
-        case PP_SOFTLINE:
-            if (work.mode == PP_MODE_FLAT) {
-                if (node->tag == PP_LINE) remaining -= 1;
-            } else {
-                /* newline always fits */
-                goto done;
-            }
-            break;
-        case PP_HARDLINE:
-            goto done;
-        case PP_NEST:
-            pp_stack_push(&stk, work.indent + node->data.nest.indent,
-                          work.mode, node->data.nest.doc);
-            break;
-        case PP_CONCAT:
-            pp_stack_push(&stk, work.indent, work.mode, node->data.concat.right);
-            pp_stack_push(&stk, work.indent, work.mode, node->data.concat.left);
-            break;
-        case PP_GROUP:
-            /* In fits(), groups are always tried flat. */
-            pp_stack_push(&stk, work.indent, PP_MODE_FLAT, node->data.group.doc);
-            break;
-        }
-    }
-
-done:
-    if (remaining < 0) result = false;
-    pp_stack_free(&stk);
-    return result;
-}
-
-/* ------------------------------------------------------------------ */
 /*  Main layout                                                        */
 /* ------------------------------------------------------------------ */
 
 static void
 emit_newline_indent(pp_buf *buf, int indent) {
-    buf_grow(buf, 1 + (size_t)indent);
+    buf_grow(buf, 1 + (size_t) indent);
     buf->data[buf->len++] = '\n';
-    memset(buf->data + buf->len, ' ', (size_t)indent);
-    buf->len += (size_t)indent;
+    memset(buf->data + buf->len, ' ', (size_t) indent);
+    buf->len += (size_t) indent;
 }
 
 static void
-layout(pp_doc *doc, int width, pp_buf *buf) {
+layout(pp_doc *doc, uint32_t width, pp_buf *buf) {
     pp_stack stack;
     pp_stack_init(&stack);
     pp_stack_push(&stack, 0, PP_MODE_BREAK, doc);
 
-    int col = 0;
+    uint32_t col = 0;
 
     while (stack.count > 0) {
         pp_work work = pp_stack_pop(&stack);
@@ -196,7 +136,7 @@ layout(pp_doc *doc, int width, pp_buf *buf) {
 
         case PP_TEXT:
             pp_buf_append(buf, node->data.text.str, node->data.text.len);
-            col += (int)node->data.text.len;
+            col += (uint32_t) node->data.text.len;
             break;
 
         case PP_LINE:
@@ -205,7 +145,7 @@ layout(pp_doc *doc, int width, pp_buf *buf) {
                 col += 1;
             } else {
                 emit_newline_indent(buf, work.indent);
-                col = work.indent;
+                col = (uint32_t) work.indent;
             }
             break;
 
@@ -214,13 +154,13 @@ layout(pp_doc *doc, int width, pp_buf *buf) {
                 /* nothing */
             } else {
                 emit_newline_indent(buf, work.indent);
-                col = work.indent;
+                col = (uint32_t) work.indent;
             }
             break;
 
         case PP_HARDLINE:
             emit_newline_indent(buf, work.indent);
-            col = work.indent;
+            col = (uint32_t) work.indent;
             break;
 
         case PP_NEST:
@@ -235,7 +175,9 @@ layout(pp_doc *doc, int width, pp_buf *buf) {
             break;
 
         case PP_GROUP: {
-            if (fits(width - col, work.indent, node->data.group.doc)) {
+            /* O(1) fits check using cached flat_width. */
+            uint32_t fw = node->data.group.doc->flat_width;
+            if (fw != PP_WIDTH_INF && col + fw <= width) {
                 pp_stack_push(&stack, work.indent, PP_MODE_FLAT, node->data.group.doc);
             } else {
                 pp_stack_push(&stack, work.indent, PP_MODE_BREAK, node->data.group.doc);
@@ -253,7 +195,7 @@ layout(pp_doc *doc, int width, pp_buf *buf) {
 /* ------------------------------------------------------------------ */
 
 char *
-pp_render(pp_doc *doc, int width) {
+pp_render(pp_doc *doc, uint32_t width) {
     pp_buf buf;
     pp_buf_init(&buf);
     layout(doc, width, &buf);
@@ -261,7 +203,7 @@ pp_render(pp_doc *doc, int width) {
 }
 
 size_t
-pp_render_to(pp_doc *doc, int width, char *dst, size_t bufsize) {
+pp_render_to(pp_doc *doc, uint32_t width, char *dst, size_t bufsize) {
     pp_buf buf;
     pp_buf_init(&buf);
     layout(doc, width, &buf);

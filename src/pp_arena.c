@@ -7,7 +7,7 @@
 
 static pp_block *
 block_new(size_t capacity) {
-    pp_block *blk = (pp_block *)malloc(sizeof(pp_block) + capacity);
+    pp_block *blk = (pp_block *) malloc(sizeof(pp_block) + capacity);
     if (!blk) return NULL;
     blk->next     = NULL;
     blk->capacity = capacity;
@@ -23,7 +23,7 @@ grow_capacity(size_t cur) {
 
 pp_arena *
 pp_arena_create(void) {
-    pp_arena *arena = (pp_arena *)malloc(sizeof(pp_arena));
+    pp_arena *arena = (pp_arena *) malloc(sizeof(pp_arena));
     if (!arena) return NULL;
     arena->blocks        = block_new(PP_BLOCK_INIT_SIZE);
     arena->current       = arena->blocks;

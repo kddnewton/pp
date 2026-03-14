@@ -6,6 +6,7 @@
 #define PP_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -82,11 +83,11 @@ pp_doc *pp_surround(pp_arena *arena, int indent,
  */
 
 /* Render to a malloc'd NUL-terminated string. Caller must free(). */
-char *pp_render(pp_doc *doc, int width);
+char *pp_render(pp_doc *doc, uint32_t width);
 
 /* Render into a caller-supplied buffer.  Returns bytes written (excluding
    NUL), or the required size (excluding NUL) if buf is NULL or too small. */
-size_t pp_render_to(pp_doc *doc, int width, char *buf, size_t bufsize);
+size_t pp_render_to(pp_doc *doc, uint32_t width, char *buf, size_t bufsize);
 
 #ifdef __cplusplus
 }

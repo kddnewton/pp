@@ -67,8 +67,17 @@ typedef enum {
     PP_GROUP,
 } pp_tag;
 
+/*
+ * Flat width: the number of columns this subtree would occupy if rendered
+ * entirely in flat mode (all LINE → space, SOFTLINE → nothing).
+ * PP_WIDTH_INF means the subtree contains a HARDLINE and cannot be flattened.
+ * Computed once at construction; makes the GROUP fits-check O(1).
+ */
+#define PP_WIDTH_INF  UINT32_MAX
+
 struct pp_doc {
     pp_tag tag;
+    uint32_t flat_width;   /* cached width when rendered flat, or PP_WIDTH_INF */
     union {
         /* PP_TEXT */
         struct { const char *str; size_t len; } text;

@@ -28,7 +28,7 @@ static int tests_passed = 0;
 #define ASSERT_EQ(actual, expected) do {                      \
     if ((actual) != (expected)) {                             \
         printf("    expected: %d  got: %d\n",                 \
-               (int)(expected), (int)(actual));               \
+               (int) (expected), (int) (actual));               \
         return __LINE__;                                      \
     }                                                         \
 } while(0)
@@ -272,7 +272,7 @@ static int
 test_surround_flat(void) {
     pp_arena *arena = pp_arena_create();
     pp_doc *body = pp_join(arena, pp_text(arena, ", "),
-        (pp_doc*[]){ pp_text(arena, "1"), pp_text(arena, "2") }, 2);
+        (pp_doc *[]){ pp_text(arena, "1"), pp_text(arena, "2") }, 2);
     pp_doc *doc = pp_group(arena,
         pp_surround(arena, 2, pp_text(arena, "["), body, pp_text(arena, "]")));
     char *out = pp_render(doc, 80);
@@ -286,7 +286,7 @@ static int
 test_surround_break(void) {
     pp_arena *arena = pp_arena_create();
     pp_doc *body = pp_join(arena, pp_text(arena, ", "),
-        (pp_doc*[]){ pp_text(arena, "1"), pp_text(arena, "2") }, 2);
+        (pp_doc *[]){ pp_text(arena, "1"), pp_text(arena, "2") }, 2);
     pp_doc *doc = pp_group(arena,
         pp_surround(arena, 2, pp_text(arena, "["), body, pp_text(arena, "]")));
     char *out = pp_render(doc, 5);
@@ -460,11 +460,11 @@ test_json_like(void) {
     pp_doc *inner_arr = pp_group(arena,
         pp_surround(arena, 2, pp_text(arena, "["),
             pp_join(arena, sep,
-                (pp_doc*[]){ pp_text(arena, "2"), pp_text(arena, "3") }, 2),
+                (pp_doc *[]){ pp_text(arena, "2"), pp_text(arena, "3") }, 2),
             pp_text(arena, "]")));
     pp_doc *kv2 = pp_concat(arena, pp_text(arena, "\"b\": "), inner_arr);
 
-    pp_doc *body = pp_join(arena, sep, (pp_doc*[]){ kv1, kv2 }, 2);
+    pp_doc *body = pp_join(arena, sep, (pp_doc *[]){ kv1, kv2 }, 2);
     pp_doc *obj = pp_group(arena,
         pp_surround(arena, 2, pp_text(arena, "{"), body, pp_text(arena, "}")));
 

@@ -20,7 +20,7 @@
 
 static double
 now_sec(void) {
-    return (double)clock() / (double)CLOCKS_PER_SEC;
+    return (double) clock() / (double) CLOCKS_PER_SEC;
 }
 
 typedef struct {
@@ -31,8 +31,8 @@ typedef struct {
 
 static void
 bench_report(bench_result res) {
-    double ns_per_iter = (res.elapsed_sec / (double)res.iterations) * 1e9;
-    double iters_per_sec = (double)res.iterations / res.elapsed_sec;
+    double ns_per_iter = (res.elapsed_sec / (double) res.iterations) * 1e9;
+    double iters_per_sec = (double) res.iterations / res.elapsed_sec;
     printf("  %-30s  %8ld iters  %10.1f ns/iter  (%9.0f iter/s)\n",
            res.name, res.iterations, ns_per_iter, iters_per_sec);
 }
@@ -84,7 +84,7 @@ make_json_array(pp_arena *arena, int depth, int width) {
             items[idx] = pp_text(arena, "42");
         return pp_group(arena,
             pp_surround(arena, 2, pp_text(arena, "["),
-                pp_join(arena, sep, items, (size_t)count),
+                pp_join(arena, sep, items, (size_t) count),
                 pp_text(arena, "]")));
     }
 
@@ -95,7 +95,7 @@ make_json_array(pp_arena *arena, int depth, int width) {
 
     return pp_group(arena,
         pp_surround(arena, 2, pp_text(arena, "["),
-            pp_join(arena, sep, items, (size_t)count),
+            pp_join(arena, sep, items, (size_t) count),
             pp_text(arena, "]")));
 }
 
@@ -243,7 +243,7 @@ bench_render_to(void) {
 
     /* Size the buffer. */
     size_t need = pp_render_to(doc, 80, NULL, 0);
-    char *buf = (char *)malloc(need + 1);
+    char *buf = (char *) malloc(need + 1);
 
     long iters = 0;
     double start = now_sec();

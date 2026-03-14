@@ -1,5 +1,9 @@
 /*
  * pp_doc.c — document constructors.
+ *
+ * Every constructor computes and caches `flat_width`: the number of
+ * columns the subtree occupies when rendered in flat mode.  This lets
+ * the layout engine decide GROUP flat/break in O(1).
  */
 
 #include "pp/internal.h"
@@ -7,14 +11,24 @@
 
 static pp_doc *
 doc_new(pp_arena *arena, pp_tag tag) {
-    pp_doc *node = (pp_doc *)pp_arena_alloc(arena, sizeof(pp_doc), PP_ALIGNOF(pp_doc));
+    pp_doc *node = (pp_doc *) pp_arena_alloc(arena, sizeof(pp_doc), PP_ALIGNOF(pp_doc));
     if (!node) return NULL;
     node->tag = tag;
+    node->flat_width = 0;
     return node;
+}
+
+/* Saturating add: if either operand is INF, the result is INF. */
+static uint32_t
+flat_width_add(uint32_t lhs, uint32_t rhs) {
+    if (lhs == PP_WIDTH_INF || rhs == PP_WIDTH_INF) return PP_WIDTH_INF;
+    uint32_t sum = lhs + rhs;
+    return sum < lhs ? PP_WIDTH_INF : sum;  /* overflow → INF */
 }
 
 pp_doc *
 pp_nil(pp_arena *arena) {
+    /* flat_width = 0 (set by doc_new) */
     return doc_new(arena, PP_NIL);
 }
 
@@ -29,21 +43,29 @@ pp_text_len(pp_arena *arena, const char *str, size_t len) {
     if (!node) return NULL;
     node->data.text.str = str;
     node->data.text.len = len;
+    node->flat_width = (uint32_t) len;
     return node;
 }
 
 pp_doc *
 pp_line(pp_arena *arena) {
-    return doc_new(arena, PP_LINE);
+    pp_doc *node = doc_new(arena, PP_LINE);
+    if (!node) return NULL;
+    node->flat_width = 1;  /* flattened → " " */
+    return node;
 }
 
 pp_doc *
 pp_hardline(pp_arena *arena) {
-    return doc_new(arena, PP_HARDLINE);
+    pp_doc *node = doc_new(arena, PP_HARDLINE);
+    if (!node) return NULL;
+    node->flat_width = PP_WIDTH_INF;  /* never flattened */
+    return node;
 }
 
 pp_doc *
 pp_softline(pp_arena *arena) {
+    /* flat_width = 0 (set by doc_new): flattened → "" */
     return doc_new(arena, PP_SOFTLINE);
 }
 
@@ -53,6 +75,7 @@ pp_nest(pp_arena *arena, int indent, pp_doc *doc) {
     if (!node) return NULL;
     node->data.nest.indent = indent;
     node->data.nest.doc    = doc;
+    node->flat_width = doc->flat_width;  /* nesting doesn't affect flat width */
     return node;
 }
 
@@ -62,6 +85,7 @@ pp_concat(pp_arena *arena, pp_doc *left, pp_doc *right) {
     if (!node) return NULL;
     node->data.concat.left  = left;
     node->data.concat.right = right;
+    node->flat_width = flat_width_add(left->flat_width, right->flat_width);
     return node;
 }
 
@@ -79,6 +103,7 @@ pp_group(pp_arena *arena, pp_doc *doc) {
     pp_doc *node = doc_new(arena, PP_GROUP);
     if (!node) return NULL;
     node->data.group.doc = doc;
+    node->flat_width = doc->flat_width;
     return node;
 }
 
