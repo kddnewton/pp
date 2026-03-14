@@ -55,6 +55,14 @@ pp_doc *pp_softline(pp_arena *arena);
 /* Nest (increase indentation by `indent` for all lines in `doc`). */
 pp_doc *pp_nest(pp_arena *arena, int indent, pp_doc *doc);
 
+/* Force indentation to column 0 for all lines in `doc`.
+   Useful for content that must start at the beginning of the line
+   regardless of nesting (e.g., Ruby embdocs: =begin/=end).
+   Example:
+     dedent(hardline <> "=begin" <> hardline <> "comment" <> hardline <> "=end")
+   Inside a class at indent 4, the hardlines emit '\n' with no spaces. */
+pp_doc *pp_dedent(pp_arena *arena, pp_doc *doc);
+
 /* Concatenation:  left <> right */
 pp_doc *pp_concat(pp_arena *arena, pp_doc *left, pp_doc *right);
 
@@ -63,6 +71,15 @@ pp_doc *pp_concat_many(pp_arena *arena, pp_doc **docs, size_t count);
 
 /* Group: try to flatten `doc` onto one line; break if it doesn't fit. */
 pp_doc *pp_group(pp_arena *arena, pp_doc *doc);
+
+/* Choose between two documents based on the enclosing group's mode.
+   When the group flattens:  render `flat_doc`.
+   When the group breaks:    render `break_doc`.
+   Example (Ruby modifier-if):
+     group(alt(text("a if 1"),
+               concat(text("if 1"), nest(2, concat(line, text("a"))),
+                      line, text("end")))))  */
+pp_doc *pp_alt(pp_arena *arena, pp_doc *flat_doc, pp_doc *break_doc);
 
 /*
  * Convenience combinators

@@ -63,8 +63,10 @@ typedef enum {
     PP_HARDLINE,   /* never flattened      */
     PP_SOFTLINE,   /* when flattened → ""  */
     PP_NEST,
+    PP_DEDENT,
     PP_CONCAT,
     PP_GROUP,
+    PP_ALT,
 } pp_tag;
 
 /*
@@ -85,11 +87,17 @@ struct pp_doc {
         /* PP_NEST */
         struct { int indent; pp_doc *doc; } nest;
 
+        /* PP_DEDENT */
+        struct { pp_doc *doc; } dedent;
+
         /* PP_CONCAT */
         struct { pp_doc *left; pp_doc *right; } concat;
 
         /* PP_GROUP */
         struct { pp_doc *doc; } group;
+
+        /* PP_ALT */
+        struct { pp_doc *flat_doc; pp_doc *break_doc; } alt;
     } data;
 };
 

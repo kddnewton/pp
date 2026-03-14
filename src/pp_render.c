@@ -75,7 +75,6 @@ static void
 buf_grow(pp_buf *buf, size_t need) {
     size_t required = buf->len + need;
     if (required <= buf->cap) return;
-    /* Round up to next power of two. */
     size_t cap = buf->cap;
     while (cap < required) cap *= 2;
     buf->cap = cap;
@@ -171,6 +170,10 @@ layout(pp_doc *doc, uint32_t width, pp_buf *buf) {
                           work.mode, node->data.nest.doc);
             break;
 
+        case PP_DEDENT:
+            pp_stack_push(&stack, 0, work.mode, node->data.dedent.doc);
+            break;
+
         case PP_CONCAT:
             /* Push right first so left is processed first (LIFO). */
             pp_stack_push(&stack, work.indent, work.mode, node->data.concat.right);
@@ -187,6 +190,14 @@ layout(pp_doc *doc, uint32_t width, pp_buf *buf) {
             }
             break;
         }
+
+        case PP_ALT:
+            if (work.mode == PP_MODE_FLAT) {
+                pp_stack_push(&stack, work.indent, work.mode, node->data.alt.flat_doc);
+            } else {
+                pp_stack_push(&stack, work.indent, work.mode, node->data.alt.break_doc);
+            }
+            break;
         }
     }
 

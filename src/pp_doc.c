@@ -91,6 +91,15 @@ pp_nest(pp_arena *arena, int indent, pp_doc *doc) {
 }
 
 pp_doc *
+pp_dedent(pp_arena *arena, pp_doc *doc) {
+    pp_doc *node = doc_new(arena, PP_DEDENT);
+    if (!node) return NULL;
+    node->data.dedent.doc = doc;
+    node->flat_width = doc->flat_width;
+    return node;
+}
+
+pp_doc *
 pp_concat(pp_arena *arena, pp_doc *left, pp_doc *right) {
     if (left->tag == PP_NIL) return right;
     if (right->tag == PP_NIL) return left;
@@ -122,6 +131,16 @@ pp_group(pp_arena *arena, pp_doc *doc) {
     if (!node) return NULL;
     node->data.group.doc = doc;
     node->flat_width = doc->flat_width;
+    return node;
+}
+
+pp_doc *
+pp_alt(pp_arena *arena, pp_doc *flat_doc, pp_doc *break_doc) {
+    pp_doc *node = doc_new(arena, PP_ALT);
+    if (!node) return NULL;
+    node->data.alt.flat_doc  = flat_doc;
+    node->data.alt.break_doc = break_doc;
+    node->flat_width = flat_doc->flat_width;  /* flat mode uses flat_doc */
     return node;
 }
 

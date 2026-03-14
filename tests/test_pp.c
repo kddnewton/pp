@@ -523,6 +523,134 @@ test_exact_width(void) {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Alt (flat/break alternatives)                                      */
+/* ------------------------------------------------------------------ */
+
+static int
+test_alt_flat(void) {
+    pp_arena *arena = pp_arena_create();
+    /* Ruby modifier-if: flat → "body if cond", break → "if cond\n  body\nend" */
+    pp_doc *doc = pp_group(arena,
+        pp_alt(arena,
+            pp_text(arena, "a if 1"),
+            pp_concat(arena, pp_text(arena, "if 1"),
+            pp_concat(arena, pp_nest(arena, 2,
+                pp_concat(arena, pp_line(arena), pp_text(arena, "a"))),
+            pp_concat(arena, pp_line(arena), pp_text(arena, "end"))))));
+
+    /* Wide enough → modifier form. */
+    char *out = pp_render(doc, 80);
+    ASSERT_STR_EQ(out, "a if 1");
+    free(out);
+
+    pp_arena_destroy(arena);
+    return 0;
+}
+
+static int
+test_alt_break(void) {
+    pp_arena *arena = pp_arena_create();
+    /* Same doc but narrow → block form. */
+    pp_doc *doc = pp_group(arena,
+        pp_alt(arena,
+            pp_text(arena, "a if 1"),
+            pp_concat(arena, pp_text(arena, "if 1"),
+            pp_concat(arena, pp_nest(arena, 2,
+                pp_concat(arena, pp_line(arena), pp_text(arena, "a"))),
+            pp_concat(arena, pp_line(arena), pp_text(arena, "end"))))));
+
+    char *out = pp_render(doc, 5);
+    ASSERT_STR_EQ(out, "if 1\n  a\nend");
+    free(out);
+
+    pp_arena_destroy(arena);
+    return 0;
+}
+
+static int
+test_alt_nested(void) {
+    pp_arena *arena = pp_arena_create();
+    /* Alt inside a larger group — verify mode propagates correctly. */
+    pp_doc *alt = pp_alt(arena,
+        pp_text(arena, "x"),
+        pp_text(arena, "X"));
+    pp_doc *doc = pp_group(arena,
+        pp_concat(arena, pp_text(arena, "prefix"),
+        pp_concat(arena, pp_line(arena), alt)));
+
+    /* Fits → flat mode → "x" */
+    char *out = pp_render(doc, 80);
+    ASSERT_STR_EQ(out, "prefix x");
+    free(out);
+
+    /* Doesn't fit → break mode → "X" */
+    out = pp_render(doc, 5);
+    ASSERT_STR_EQ(out, "prefix\nX");
+    free(out);
+
+    pp_arena_destroy(arena);
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Dedent (force column 0)                                            */
+/* ------------------------------------------------------------------ */
+
+static int
+test_dedent_embdoc(void) {
+    pp_arena *arena = pp_arena_create();
+    /* Simulate: class Foo\n  def bar\n  end\n=begin\ncomment\n=end\nend */
+    pp_doc *embdoc = pp_dedent(arena,
+        pp_concat(arena, pp_hardline(arena),
+        pp_concat(arena, pp_text(arena, "=begin"),
+        pp_concat(arena, pp_hardline(arena),
+        pp_concat(arena, pp_text(arena, "comment"),
+        pp_concat(arena, pp_hardline(arena),
+        pp_text(arena, "=end")))))));
+
+    pp_doc *doc = pp_nest(arena, 2,
+        pp_concat(arena, pp_hardline(arena),
+        pp_concat(arena, pp_text(arena, "def bar"),
+        pp_concat(arena, pp_hardline(arena),
+        pp_concat(arena, pp_text(arena, "end"),
+        pp_concat(arena, embdoc,
+        pp_concat(arena, pp_hardline(arena),
+        pp_text(arena, "more_code"))))))));
+
+    char *out = pp_render(doc, 80);
+    ASSERT_STR_EQ(out, "\n  def bar\n  end\n=begin\ncomment\n=end\n  more_code");
+    free(out);
+
+    pp_arena_destroy(arena);
+    return 0;
+}
+
+static int
+test_dedent_nested(void) {
+    pp_arena *arena = pp_arena_create();
+    /* Dedent inside double nesting — should still go to column 0. */
+    pp_doc *inner = pp_dedent(arena,
+        pp_concat(arena, pp_hardline(arena),
+        pp_text(arena, "col0")));
+
+    pp_doc *doc = pp_nest(arena, 4,
+        pp_concat(arena, pp_hardline(arena),
+        pp_nest(arena, 4,
+            pp_concat(arena, pp_hardline(arena),
+            pp_concat(arena, pp_text(arena, "deep"),
+            pp_concat(arena, inner,
+            pp_concat(arena, pp_hardline(arena),
+            pp_text(arena, "still_deep"))))))));
+
+    char *out = pp_render(doc, 80);
+    ASSERT_STR_EQ(out, "\n    \n        deep\ncol0\n        still_deep");
+    free(out);
+
+    pp_arena_destroy(arena);
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
 /*  Main                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -557,6 +685,11 @@ main(void) {
     RUN(test_json_like);
     RUN(test_nil_concat);
     RUN(test_exact_width);
+    RUN(test_alt_flat);
+    RUN(test_alt_break);
+    RUN(test_alt_nested);
+    RUN(test_dedent_embdoc);
+    RUN(test_dedent_nested);
 
     printf("\n%d / %d tests passed.\n", tests_passed, tests_run);
     return tests_passed == tests_run ? 0 : 1;
