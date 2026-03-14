@@ -68,7 +68,7 @@ PP_API pp_doc *pp_hardline(pp_arena *arena);
 PP_API pp_doc *pp_softline(pp_arena *arena);
 
 /* Nest (increase indentation by `indent` for all lines in `doc`). */
-PP_API pp_doc *pp_nest(pp_arena *arena, int indent, pp_doc *doc);
+PP_API pp_doc *pp_nest(pp_arena *arena, uint32_t indent, pp_doc *doc);
 
 /* Force indentation to column 0 for all lines in `doc`. */
 PP_API pp_doc *pp_dedent(pp_arena *arena, pp_doc *doc);
@@ -104,7 +104,7 @@ PP_API pp_doc *pp_concat_sep(pp_arena *arena, pp_doc *sep, pp_doc *left, pp_doc 
 PP_API pp_doc *pp_join(pp_arena *arena, pp_doc *sep, pp_doc **docs, size_t count);
 
 /* Surround: open <> nest(indent, line <> body) <> line <> close */
-PP_API pp_doc *pp_surround(pp_arena *arena, int indent,
+PP_API pp_doc *pp_surround(pp_arena *arena, uint32_t indent,
                            pp_doc *open, pp_doc *body, pp_doc *close);
 
 /* Like text, but returns nil for NULL (useful for optional AST fields). */
@@ -214,7 +214,7 @@ struct pp_doc {
     uint32_t flat_width;
     union {
         struct { const char *str; size_t len; }       text;
-        struct { int indent; pp_doc *doc; }           nest;
+        struct { uint32_t indent; pp_doc *doc; }        nest;
         struct { pp_doc *doc; }                       dedent;
         struct { pp_doc *left; pp_doc *right; }       concat;
         struct { pp_doc *doc; }                       group;
@@ -280,21 +280,13 @@ pp__align_up(size_t val, size_t align) {
     return (val + align - 1) & ~(align - 1);
 }
 
+/* Slow path for arena allocation — new block or block reuse after reset. */
 static void *
-pp__arena_alloc(pp_arena *arena, size_t size, size_t align) {
-    size_t offset = pp__align_up(arena->current->used, align);
-    size_t needed = offset + size;
-
-    if (needed <= arena->current->capacity) {
-        void *ptr = arena->current->data + offset;
-        arena->current->used = needed;
-        return ptr;
-    }
-
+pp__arena_alloc_slow(pp_arena *arena, size_t size) {
     if (arena->current->next) {
         arena->current = arena->current->next;
         arena->current->used = 0;
-        needed = size;
+        size_t needed = size;
         if (needed <= arena->current->capacity) {
             void *ptr = arena->current->data;
             arena->current->used = needed;
@@ -316,6 +308,19 @@ pp__arena_alloc(pp_arena *arena, size_t size, size_t align) {
 
     nb->used = size;
     return nb->data;
+}
+
+/* Fast path — inline bump allocation. */
+static inline void *
+pp__arena_alloc(pp_arena *arena, size_t size, size_t align) {
+    size_t offset = pp__align_up(arena->current->used, align);
+    size_t needed = offset + size;
+    if (PP__LIKELY(needed <= arena->current->capacity)) {
+        void *ptr = arena->current->data + offset;
+        arena->current->used = needed;
+        return ptr;
+    }
+    return pp__arena_alloc_slow(arena, size);
 }
 
 /* ------------------------------------------------------------------ */
@@ -383,7 +388,7 @@ pp_softline(pp_arena *arena) {
 }
 
 PP_API pp_doc *
-pp_nest(pp_arena *arena, int indent, pp_doc *doc) {
+pp_nest(pp_arena *arena, uint32_t indent, pp_doc *doc) {
     if (indent == 0) return doc;
     pp_doc *node = pp__doc_new(arena, PP__NEST);
     if (!node) return NULL;
@@ -471,7 +476,7 @@ pp_join(pp_arena *arena, pp_doc *sep, pp_doc **docs, size_t count) {
 }
 
 PP_API pp_doc *
-pp_surround(pp_arena *arena, int indent,
+pp_surround(pp_arena *arena, uint32_t indent,
             pp_doc *open, pp_doc *body, pp_doc *close) {
     return pp_concat(arena, open,
            pp_concat(arena,
@@ -493,7 +498,7 @@ pp_text_or_nil(pp_arena *arena, const char *str) {
 typedef enum { PP__MODE_FLAT, PP__MODE_BREAK } pp__mode;
 
 typedef struct {
-    int       indent;
+    uint32_t  indent;
     pp__mode  mode;
     pp_doc   *doc;
 } pp__work;
@@ -529,7 +534,7 @@ pp__stack_grow(pp__stack *stk) {
 }
 
 static inline void
-pp__stack_push(pp__stack *stk, int indent, pp__mode mode, pp_doc *doc) {
+pp__stack_push(pp__stack *stk, uint32_t indent, pp__mode mode, pp_doc *doc) {
     if (PP__UNLIKELY(stk->count == stk->cap))
         pp__stack_grow(stk);
     stk->items[stk->count].indent = indent;
@@ -636,7 +641,7 @@ pp__suffix_grow(pp__suffix_list *sl) {
 }
 
 static inline void
-pp__suffix_push(pp__suffix_list *sl, int indent, pp__mode mode, pp_doc *doc) {
+pp__suffix_push(pp__suffix_list *sl, uint32_t indent, pp__mode mode, pp_doc *doc) {
     if (PP__UNLIKELY(sl->count == sl->cap))
         pp__suffix_grow(sl);
     sl->items[sl->count].indent = indent;
@@ -656,17 +661,17 @@ pp__suffix_free(pp__suffix_list *sl) {
 static pp_doc pp__raw_newline_sentinel = { PP__RAW_NEWLINE, 0, {{ NULL, 0 }} };
 
 static inline void
-pp__emit_newline_indent(pp__buf *buf, int indent) {
-    size_t need = 1 + (size_t) indent;
+pp__emit_newline_indent(pp__buf *buf, uint32_t indent) {
+    size_t need = 1 + indent;
     if (PP__UNLIKELY(buf->len + need > buf->cap))
         pp__buf_grow(buf, need);
     buf->data[buf->len++] = '\n';
-    memset(buf->data + buf->len, ' ', (size_t) indent);
-    buf->len += (size_t) indent;
+    memset(buf->data + buf->len, ' ', indent);
+    buf->len += indent;
 }
 
 static inline void
-pp__flush_suffixes(pp__stack *stack, pp__suffix_list *sl, int indent, pp__mode mode) {
+pp__flush_suffixes(pp__stack *stack, pp__suffix_list *sl, uint32_t indent, pp__mode mode) {
     pp__stack_push(stack, indent, mode, &pp__raw_newline_sentinel);
     for (size_t idx = sl->count; idx > 0; idx--) {
         pp__work *sw = &sl->items[idx - 1];
@@ -688,8 +693,17 @@ pp__layout(pp_doc *doc, uint32_t width, pp__buf *buf) {
 
     while (stack.count > 0) {
         pp__work work = pp__stack_pop(&stack);
+        uint32_t indent = work.indent;
+        pp__mode mode = work.mode;
         pp_doc *node = work.doc;
 
+        /*
+         * Tail-chase: CONCAT, NEST, DEDENT, GROUP, and ALT follow their
+         * child directly instead of pushing onto the stack and popping it
+         * right back.  Only CONCAT pushes (the right child); all other
+         * single-child wrappers modify indent/mode in place and jump back.
+         */
+dispatch:
         switch (node->tag) {
         case PP__NIL:
             break;
@@ -700,81 +714,78 @@ pp__layout(pp_doc *doc, uint32_t width, pp__buf *buf) {
             break;
 
         case PP__LINE:
-            if (work.mode == PP__MODE_FLAT) {
+            if (mode == PP__MODE_FLAT) {
                 pp__buf_push(buf, ' ');
                 col += 1;
             } else if (PP__UNLIKELY(suffixes.count > 0)) {
-                pp__flush_suffixes(&stack, &suffixes, work.indent, work.mode);
+                pp__flush_suffixes(&stack, &suffixes, indent, mode);
             } else {
-                pp__emit_newline_indent(buf, work.indent);
-                col = (uint32_t) work.indent;
+                pp__emit_newline_indent(buf, indent);
+                col = indent;
             }
             break;
 
         case PP__SOFTLINE:
-            if (work.mode == PP__MODE_FLAT) {
+            if (mode == PP__MODE_FLAT) {
                 /* nothing */
             } else if (PP__UNLIKELY(suffixes.count > 0)) {
-                pp__flush_suffixes(&stack, &suffixes, work.indent, work.mode);
+                pp__flush_suffixes(&stack, &suffixes, indent, mode);
             } else {
-                pp__emit_newline_indent(buf, work.indent);
-                col = (uint32_t) work.indent;
+                pp__emit_newline_indent(buf, indent);
+                col = indent;
             }
             break;
 
         case PP__HARDLINE:
             if (PP__UNLIKELY(suffixes.count > 0)) {
-                pp__flush_suffixes(&stack, &suffixes, work.indent, work.mode);
+                pp__flush_suffixes(&stack, &suffixes, indent, mode);
             } else {
-                pp__emit_newline_indent(buf, work.indent);
-                col = (uint32_t) work.indent;
+                pp__emit_newline_indent(buf, indent);
+                col = indent;
             }
             break;
 
         case PP__RAW_NEWLINE:
-            pp__emit_newline_indent(buf, work.indent);
-            col = (uint32_t) work.indent;
+            pp__emit_newline_indent(buf, indent);
+            col = indent;
             break;
 
         case PP__NEST:
-            pp__stack_push(&stack, work.indent + node->data.nest.indent,
-                           work.mode, node->data.nest.doc);
-            break;
+            indent += node->data.nest.indent;
+            node = node->data.nest.doc;
+            goto dispatch;
 
         case PP__DEDENT:
-            pp__stack_push(&stack, 0, work.mode, node->data.dedent.doc);
-            break;
+            indent = 0;
+            node = node->data.dedent.doc;
+            goto dispatch;
 
         case PP__CONCAT:
-            pp__stack_push(&stack, work.indent, work.mode, node->data.concat.right);
-            pp__stack_push(&stack, work.indent, work.mode, node->data.concat.left);
-            break;
+            /* Push right, tail-chase left. */
+            pp__stack_push(&stack, indent, mode, node->data.concat.right);
+            node = node->data.concat.left;
+            goto dispatch;
 
         case PP__GROUP: {
             uint32_t fw = node->data.group.doc->flat_width;
-            if (fw != PP__WIDTH_INF && col + fw <= width) {
-                pp__stack_push(&stack, work.indent, PP__MODE_FLAT, node->data.group.doc);
-            } else {
-                pp__stack_push(&stack, work.indent, PP__MODE_BREAK, node->data.group.doc);
-            }
-            break;
+            mode = (fw != PP__WIDTH_INF && col + fw <= width)
+                 ? PP__MODE_FLAT : PP__MODE_BREAK;
+            node = node->data.group.doc;
+            goto dispatch;
         }
 
         case PP__ALT:
-            if (work.mode == PP__MODE_FLAT) {
-                pp__stack_push(&stack, work.indent, work.mode, node->data.alt.flat_doc);
-            } else {
-                pp__stack_push(&stack, work.indent, work.mode, node->data.alt.break_doc);
-            }
-            break;
+            node = (mode == PP__MODE_FLAT)
+                 ? node->data.alt.flat_doc : node->data.alt.break_doc;
+            goto dispatch;
 
         case PP__LINE_SUFFIX:
-            pp__suffix_push(&suffixes, work.indent, work.mode, node->data.suffix.doc);
+            pp__suffix_push(&suffixes, indent, mode, node->data.suffix.doc);
             break;
 
         case PP__BREAK_PARENT:
             if (suffixes.count > 0)
-                pp__flush_suffixes(&stack, &suffixes, work.indent, work.mode);
+                pp__flush_suffixes(&stack, &suffixes, indent, mode);
             break;
         }
     }
