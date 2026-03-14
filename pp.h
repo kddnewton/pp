@@ -231,6 +231,7 @@ typedef enum {
     PP__NEST,
     PP__DEDENT,
     PP__CONCAT,
+    PP__CONCAT_MANY,
     PP__GROUP,
     PP__ALT,
     PP__LINE_SUFFIX,
@@ -253,6 +254,14 @@ struct pp_doc {
         struct { pp_doc *doc; }                       suffix;
     } data;
 };
+
+/* Variable-size concat node — flat array of children. */
+typedef struct {
+    pp__tag   tag;          /* always PP__CONCAT_MANY */
+    uint32_t  flat_width;
+    uint32_t  count;
+    pp_doc   *children[];   /* flexible array member */
+} pp__concat_many;
 
 /* Tagged-pointer helpers (need struct pp_doc to be complete). */
 
@@ -470,10 +479,46 @@ pp_concat(pp_arena *arena, pp_doc *left, pp_doc *right) {
 PP_API pp_doc *
 pp_concat_many(pp_arena *arena, pp_doc **docs, size_t count) {
     if (count == 0) return pp_nil(arena);
-    pp_doc *result = docs[0];
-    for (size_t idx = 1; idx < count; idx++)
-        result = pp_concat(arena, result, docs[idx]);
-    return result;
+    if (count == 1) return docs[0];
+
+    /* Filter out nils and count real children. */
+    size_t real = 0;
+    for (size_t idx = 0; idx < count; idx++)
+        if (!PP__IS_NIL(docs[idx])) real++;
+    if (real == 0) return pp_nil(arena);
+    if (real == 1) {
+        for (size_t idx = 0; idx < count; idx++)
+            if (!PP__IS_NIL(docs[idx])) return docs[idx];
+    }
+    if (real == 2) {
+        pp_doc *left = NULL, *right = NULL;
+        for (size_t idx = 0; idx < count; idx++) {
+            if (!PP__IS_NIL(docs[idx])) {
+                if (!left) left = docs[idx]; else { right = docs[idx]; break; }
+            }
+        }
+        return pp_concat(arena, left, right);
+    }
+
+    /* Allocate a flat CONCAT_MANY node. */
+    size_t alloc_size = sizeof(pp__concat_many) + real * sizeof(pp_doc *);
+    pp__concat_many *node = (pp__concat_many *) pp__arena_alloc(
+        arena, alloc_size, PP__ALIGNOF(pp__concat_many));
+    if (!node) return NULL;
+    node->tag   = PP__CONCAT_MANY;
+    node->count = (uint32_t) real;
+
+    uint32_t fw = 0;
+    size_t slot = 0;
+    for (size_t idx = 0; idx < count; idx++) {
+        if (!PP__IS_NIL(docs[idx])) {
+            node->children[slot++] = docs[idx];
+            fw = pp__flat_width_add(fw, pp__get_flat_width(docs[idx]));
+        }
+    }
+    node->flat_width = fw;
+
+    return (pp_doc *) node;
 }
 
 PP_API pp_doc *
@@ -520,10 +565,18 @@ pp_concat_sep(pp_arena *arena, pp_doc *sep, pp_doc *left, pp_doc *right) {
 PP_API pp_doc *
 pp_join(pp_arena *arena, pp_doc *sep, pp_doc **docs, size_t count) {
     if (count == 0) return pp_nil(arena);
-    pp_doc *result = docs[0];
-    for (size_t idx = 1; idx < count; idx++)
-        result = pp_concat_sep(arena, sep, result, docs[idx]);
-    return result;
+    if (count == 1) return docs[0];
+
+    /* Build interleaved array: [docs[0], sep, docs[1], sep, ..., docs[N-1]] */
+    size_t total = count * 2 - 1;
+    pp_doc **items = (pp_doc **) pp__arena_alloc(
+        arena, total * sizeof(pp_doc *), PP__ALIGNOF(pp_doc *));
+    if (!items) return NULL;
+    for (size_t idx = 0; idx < count; idx++) {
+        items[idx * 2] = docs[idx];
+        if (idx < count - 1) items[idx * 2 + 1] = sep;
+    }
+    return pp_concat_many(arena, items, total);
 }
 
 PP_API pp_doc *
@@ -786,6 +839,14 @@ dispatch: ;
                 pp__stack_push(&stack, indent, mode, node->data.concat.right);
                 node = node->data.concat.left;
                 goto dispatch;
+
+            case PP__CONCAT_MANY: {
+                pp__concat_many *cm = (pp__concat_many *) node;
+                for (uint32_t idx = cm->count - 1; idx >= 1; idx--)
+                    pp__stack_push(&stack, indent, mode, cm->children[idx]);
+                node = cm->children[0];
+                goto dispatch;
+            }
 
             case PP__GROUP: {
                 uint32_t fw = pp__get_flat_width(node->data.group.doc);
