@@ -327,18 +327,20 @@ pp__arena_alloc(pp_arena *arena, size_t size, size_t align) {
 /*  Document constructors                                              */
 /* ------------------------------------------------------------------ */
 
-static pp_doc pp__nil_singleton = { PP__NIL, 0, {{ NULL, 0 }} };
+static pp_doc pp__nil_singleton      = { PP__NIL,      0,              {{ NULL, 0 }} };
+static pp_doc pp__line_singleton     = { PP__LINE,     1,              {{ NULL, 0 }} };
+static pp_doc pp__hardline_singleton = { PP__HARDLINE, PP__WIDTH_INF,  {{ NULL, 0 }} };
+static pp_doc pp__softline_singleton = { PP__SOFTLINE, 0,              {{ NULL, 0 }} };
 
-static pp_doc *
+static inline pp_doc *
 pp__doc_new(pp_arena *arena, pp__tag tag) {
     pp_doc *node = (pp_doc *) pp__arena_alloc(arena, sizeof(pp_doc), PP__ALIGNOF(pp_doc));
     if (!node) return NULL;
     node->tag = tag;
-    node->flat_width = 0;
     return node;
 }
 
-static uint32_t
+static inline uint32_t
 pp__flat_width_add(uint32_t lhs, uint32_t rhs) {
     if (lhs == PP__WIDTH_INF || rhs == PP__WIDTH_INF) return PP__WIDTH_INF;
     uint32_t sum = lhs + rhs;
@@ -368,23 +370,20 @@ pp_text_len(pp_arena *arena, const char *str, size_t len) {
 
 PP_API pp_doc *
 pp_line(pp_arena *arena) {
-    pp_doc *node = pp__doc_new(arena, PP__LINE);
-    if (!node) return NULL;
-    node->flat_width = 1;
-    return node;
+    (void) arena;
+    return &pp__line_singleton;
 }
 
 PP_API pp_doc *
 pp_hardline(pp_arena *arena) {
-    pp_doc *node = pp__doc_new(arena, PP__HARDLINE);
-    if (!node) return NULL;
-    node->flat_width = PP__WIDTH_INF;
-    return node;
+    (void) arena;
+    return &pp__hardline_singleton;
 }
 
 PP_API pp_doc *
 pp_softline(pp_arena *arena) {
-    return pp__doc_new(arena, PP__SOFTLINE);
+    (void) arena;
+    return &pp__softline_singleton;
 }
 
 PP_API pp_doc *
@@ -458,7 +457,10 @@ pp_line_suffix(pp_arena *arena, pp_doc *doc) {
 
 PP_API pp_doc *
 pp_break_parent(pp_arena *arena) {
-    return pp__doc_new(arena, PP__BREAK_PARENT);
+    pp_doc *node = pp__doc_new(arena, PP__BREAK_PARENT);
+    if (!node) return NULL;
+    node->flat_width = 0;
+    return node;
 }
 
 PP_API pp_doc *
