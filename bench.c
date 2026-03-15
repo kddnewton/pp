@@ -47,7 +47,7 @@ bench_report(bench_result res) {
 
 static bench_result
 bench_small_doc(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     long iters = 0;
     double start = now_sec();
     double elapsed;
@@ -66,7 +66,7 @@ bench_small_doc(void) {
         elapsed = now_sec() - start;
     } while (elapsed < MIN_BENCH_SECS);
 
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return (bench_result){ "small_doc (build+render)", elapsed, iters };
 }
 
@@ -102,7 +102,7 @@ make_json_array(pp_arena *arena, int depth, int width) {
 
 static bench_result
 bench_json_nested(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     long iters = 0;
     double start = now_sec();
     double elapsed;
@@ -118,7 +118,7 @@ bench_json_nested(void) {
         elapsed = now_sec() - start;
     } while (elapsed < MIN_BENCH_SECS);
 
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return (bench_result){ "json_nested (depth=3,w=4)", elapsed, iters };
 }
 
@@ -130,7 +130,7 @@ bench_json_nested(void) {
 
 static bench_result
 bench_wide_join(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     long iters = 0;
     double start = now_sec();
     double elapsed;
@@ -155,7 +155,7 @@ bench_wide_join(void) {
         elapsed = now_sec() - start;
     } while (elapsed < MIN_BENCH_SECS);
 
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return (bench_result){ "wide_join (500 items)", elapsed, iters };
 }
 
@@ -167,7 +167,7 @@ bench_wide_join(void) {
 
 static bench_result
 bench_deep_nesting(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     long iters = 0;
     double start = now_sec();
     double elapsed;
@@ -187,7 +187,7 @@ bench_deep_nesting(void) {
         elapsed = now_sec() - start;
     } while (elapsed < MIN_BENCH_SECS);
 
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return (bench_result){ "deep_nesting (2000 levels)", elapsed, iters };
 }
 
@@ -199,7 +199,7 @@ bench_deep_nesting(void) {
 
 static bench_result
 bench_arena_alloc(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     long iters = 0;
     double start = now_sec();
     double elapsed;
@@ -214,7 +214,7 @@ bench_arena_alloc(void) {
         elapsed = now_sec() - start;
     } while (elapsed < MIN_BENCH_SECS);
 
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
 
     bench_result res;
     res.name = "arena_alloc (100k texts)";
@@ -229,7 +229,7 @@ bench_arena_alloc(void) {
 
 static bench_result
 bench_render_to(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
 
     /* Build document once. */
     pp_doc *sep = pp_concat(arena, pp_text(arena, ","), pp_line(arena));
@@ -257,7 +257,7 @@ bench_render_to(void) {
     } while (elapsed < MIN_BENCH_SECS);
 
     free(buf);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return (bench_result){ "render_to (20 elems, reuse buf)", elapsed, iters };
 }
 

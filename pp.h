@@ -1,14 +1,14 @@
 /*
  * pp.h — A Prettier Printer (Wadler, 2003) in C99
  *
- * Single-header library.  #include this file normally for declarations.
- * In exactly ONE .c file, #define PP_IMPLEMENTATION before including:
+ * Single-header library. #include this file normally for declarations. In
+ * exactly one .c file, #define PP_IMPLEMENTATION before including:
  *
  *   #define PP_IMPLEMENTATION
  *   #include "pp.h"
  *
  * Options (define before including):
- *   PP_STATIC — make all functions static (useful for single-TU builds)
+ *   PP_STATIC — make all functions static
  */
 
 #ifndef PP_H
@@ -22,9 +22,9 @@ extern "C" {
 #endif
 
 #ifdef PP_STATIC
-#  define PP_API static
+#    define PP_API static
 #else
-#  define PP_API
+#    define PP_API
 #endif
 
 /* Opaque document handle. */
@@ -36,100 +36,94 @@ typedef struct pp_arena pp_arena;
 /*
  * Arena lifetime
  */
-PP_API pp_arena *pp_arena_create(void);
-PP_API void      pp_arena_destroy(pp_arena *arena);
-PP_API void      pp_arena_reset(pp_arena *arena);
+
+PP_API pp_arena * pp_arena_new(void);
+PP_API void pp_arena_free(pp_arena *arena);
+PP_API void pp_arena_reset(pp_arena *arena);
 
 /*
- * Document constructors  (all allocations come from the arena)
- *
- * These mirror the combinators in Wadler's paper:
- *   nil, text, line, nest, concat (<>), group
- * plus extensions for real-world formatting.
+ * Document constructors - these mirror and extend the combinators in Wadler's
+ * paper: nil, text, line, nest, concat (<>), group, etc.
  */
 
 /* The empty document. */
-PP_API pp_doc *pp_nil(pp_arena *arena);
+PP_API pp_doc * pp_nil(pp_arena *arena);
 
 /* A string literal — length computed at compile time via sizeof. */
-#define pp_text(arena, lit) \
-    pp_text_borrowed((arena), (lit), sizeof(lit) - 1)
+#define pp_text(arena_, lit_) pp_text_borrowed((arena_), (lit_), sizeof(lit_) - 1)
 
-/* A borrowed string with explicit length (must outlive the document tree;
-   allows embedded NULs). */
-PP_API pp_doc *pp_text_borrowed(pp_arena *arena, const char *str, size_t len);
+/* A borrowed string with explicit length (must outlive the document tree). */
+PP_API pp_doc * pp_text_borrowed(pp_arena *arena, const char *str, size_t len);
 
 /* A line break; when flattened by group(), becomes a single space. */
-PP_API pp_doc *pp_line(pp_arena *arena);
+PP_API pp_doc * pp_line(pp_arena *arena);
 
-/* A line break that is never flattened (always breaks, even inside group). */
-PP_API pp_doc *pp_hardline(pp_arena *arena);
+/* A line break that is never flattened (always breaks, even inside groups). */
+PP_API pp_doc * pp_hardline(pp_arena *arena);
 
 /* A line break that becomes empty when flattened. */
-PP_API pp_doc *pp_softline(pp_arena *arena);
+PP_API pp_doc * pp_softline(pp_arena *arena);
 
 /* Nest (increase indentation by `indent` for all lines in `doc`). */
-PP_API pp_doc *pp_nest(pp_arena *arena, uint32_t indent, pp_doc *doc);
+PP_API pp_doc * pp_nest(pp_arena *arena, uint32_t indent, pp_doc *doc);
 
 /* Force indentation to column 0 for all lines in `doc`. */
-PP_API pp_doc *pp_dedent(pp_arena *arena, pp_doc *doc);
+PP_API pp_doc * pp_dedent(pp_arena *arena, pp_doc *doc);
 
-/* Concatenation:  left <> right */
-PP_API pp_doc *pp_concat(pp_arena *arena, pp_doc *left, pp_doc *right);
+/* Concatenation: left <> right */
+PP_API pp_doc * pp_concat(pp_arena *arena, pp_doc *left, pp_doc *right);
 
 /* Concatenate an array of documents. */
-PP_API pp_doc *pp_concat_many(pp_arena *arena, pp_doc **docs, size_t count);
+PP_API pp_doc * pp_concat_many(pp_arena *arena, pp_doc **docs, size_t count);
 
 /* Group: try to flatten `doc` onto one line; break if it doesn't fit. */
-PP_API pp_doc *pp_group(pp_arena *arena, pp_doc *doc);
+PP_API pp_doc * pp_group(pp_arena *arena, pp_doc *doc);
 
-/* Choose between two documents based on the enclosing group's mode.
-   When the group flattens: render `flat_doc`.
-   When the group breaks:   render `break_doc`. */
-PP_API pp_doc *pp_alt(pp_arena *arena, pp_doc *flat_doc, pp_doc *break_doc);
+/* Choose between two documents based on the enclosing group's mode. When the
+ * group flattens: render `flat_doc`. When the group breaks: render `break_doc`.
+ */
+PP_API pp_doc * pp_alt(pp_arena *arena, pp_doc *flat_doc, pp_doc *break_doc);
 
 /* Buffer `doc` and flush it just before the next line break. */
-PP_API pp_doc *pp_line_suffix(pp_arena *arena, pp_doc *doc);
+PP_API pp_doc * pp_line_suffix(pp_arena *arena, pp_doc *doc);
 
 /* Force a line break if there are pending line suffixes; no-op otherwise. */
-PP_API pp_doc *pp_break_parent(pp_arena *arena);
+PP_API pp_doc * pp_break_parent(pp_arena *arena);
 
 /*
  * Convenience combinators
  */
 
 /* Concatenate two docs with a separator in between. */
-PP_API pp_doc *pp_concat_sep(pp_arena *arena, pp_doc *sep, pp_doc *left, pp_doc *right);
+PP_API pp_doc * pp_concat_sep(pp_arena *arena, pp_doc *sep, pp_doc *left, pp_doc *right);
 
 /* Fold a list of documents with a separator between each pair. */
-PP_API pp_doc *pp_join(pp_arena *arena, pp_doc *sep, pp_doc **docs, size_t count);
+PP_API pp_doc * pp_join(pp_arena *arena, pp_doc *sep, pp_doc **docs, size_t count);
 
 /* Surround: open <> nest(indent, line <> body) <> line <> close */
-PP_API pp_doc *pp_surround(pp_arena *arena, uint32_t indent,
-                           pp_doc *open, pp_doc *body, pp_doc *close);
+PP_API pp_doc * pp_surround(pp_arena *arena, uint32_t indent, pp_doc *open, pp_doc *body, pp_doc *close);
 
 /* Like text, but returns nil for NULL (useful for optional AST fields). */
-PP_API pp_doc *pp_text_or_nil(pp_arena *arena, const char *str);
+PP_API pp_doc * pp_text_or_nil(pp_arena *arena, const char *str);
 
 /*
  * Concat helper macro — counts args automatically.
  *
- * Usage:  pp_cats(arena, pp_text(arena, "a"), pp_line(arena), pp_text(arena, "b"))
+ * Usage: pp_concats(arena, pp_text(arena, "a"), pp_line(arena), pp_text(arena, "b"))
  */
-#define pp_cats(arena, ...) \
-    pp_concat_many((arena), \
-        (pp_doc *[]){ __VA_ARGS__ }, \
-        sizeof((pp_doc *[]){ __VA_ARGS__ }) / sizeof(pp_doc *))
+#define pp_concats(arena_, ...) \
+    pp_concat_many((arena_), (pp_doc *[]) { __VA_ARGS__ }, sizeof((pp_doc *[]) { __VA_ARGS__ }) / sizeof(pp_doc *))
 
 /*
  * Rendering
  */
 
-/* Render to a malloc'd NUL-terminated string. Caller must free(). */
-PP_API char *pp_render(pp_doc *doc, uint32_t width);
+/* Render to a NUL-terminated string allocated via PP_MALLOC. Caller must
+   free with PP_FREE(). */
+PP_API char * pp_render(pp_doc *doc, uint32_t width);
 
-/* Render into a caller-supplied buffer.  Returns bytes written (excluding
-   NUL), or the required size (excluding NUL) if buf is NULL or too small. */
+/* Render into a caller-supplied buffer. Returns bytes written (excluding NUL),
+ * or the required size (excluding NUL) if buf is NULL or too small. */
 PP_API size_t pp_render_to(pp_doc *doc, uint32_t width, char *buf, size_t bufsize);
 
 #ifdef __cplusplus
@@ -139,37 +133,59 @@ PP_API size_t pp_render_to(pp_doc *doc, uint32_t width, char *buf, size_t bufsiz
 #endif /* PP_H */
 
 /* ========================================================================== */
-/*  IMPLEMENTATION                                                            */
+/* IMPLEMENTATION                                                             */
 /* ========================================================================== */
 
 #ifdef PP_IMPLEMENTATION
-#ifndef PP_IMPLEMENTATION_INCLUDED
-#define PP_IMPLEMENTATION_INCLUDED
 
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(__GNUC__) || defined(__clang__)
-#  define PP__LIKELY(x)   __builtin_expect(!!(x), 1)
-#  define PP__UNLIKELY(x) __builtin_expect(!!(x), 0)
-#else
-#  define PP__LIKELY(x)   (x)
-#  define PP__UNLIKELY(x) (x)
+#ifndef PP_MALLOC
+#    define PP_MALLOC(sz) malloc(sz)
+#endif
+#ifndef PP_REALLOC
+#    define PP_REALLOC(ptr, sz) realloc(ptr, sz)
+#endif
+#ifndef PP_FREE
+#    define PP_FREE(ptr) free(ptr)
 #endif
 
+#if defined(__GNUC__) || defined(__clang__)
+#    define PP__LIKELY(x) __builtin_expect(!!(x), 1)
+#    define PP__UNLIKELY(x) __builtin_expect(!!(x), 0)
+#else
+#    define PP__LIKELY(x) (x)
+#    define PP__UNLIKELY(x) (x)
+#endif
+
+static inline void *
+pp__alloc(size_t sz) {
+    void *ptr = PP_MALLOC(sz);
+    if (PP__UNLIKELY(!ptr)) abort();
+    return ptr;
+}
+
+static inline void *
+pp__realloc(void *ptr, size_t sz) {
+    void *new_ptr = PP_REALLOC(ptr, sz);
+    if (PP__UNLIKELY(!new_ptr)) abort();
+    return new_ptr;
+}
+
 /* -------------------------------------------------------------------------- */
-/*  Portable alignof                                                          */
+/* Portable alignof                                                           */
 /* -------------------------------------------------------------------------- */
 
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
-#  include <stdalign.h>
-#  define PP__ALIGNOF(T) alignof(T)
+#    include <stdalign.h>
+#    define PP__ALIGNOF(T) alignof(T)
 #elif defined(__GNUC__) || defined(__clang__)
-#  define PP__ALIGNOF(T) __alignof__(T)
+#    define PP__ALIGNOF(T) __alignof__(T)
 #elif defined(_MSC_VER)
-#  define PP__ALIGNOF(T) __alignof(T)
+#    define PP__ALIGNOF(T) __alignof(T)
 #else
-#  define PP__ALIGNOF(T) offsetof(struct { char c_; T t_; }, t_)
+#    define PP__ALIGNOF(T) offsetof(struct { char c_; T t_; }, t_)
 #endif
 
 /* -------------------------------------------------------------------------- */
@@ -205,31 +221,31 @@ PP_API size_t pp_render_to(pp_doc *doc, uint32_t width, char *buf, size_t bufsiz
 
 /* Detect little-endian at compile time for optimized itext encoding. */
 #if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-#  define PP__LITTLE_ENDIAN 1
+#    define PP__LITTLE_ENDIAN 1
 #elif defined(_WIN32)
-#  define PP__LITTLE_ENDIAN 1  /* Windows is always LE */
+#    define PP__LITTLE_ENDIAN 1 /* Windows is always LE */
 #else
-#  define PP__LITTLE_ENDIAN 0
+#    define PP__LITTLE_ENDIAN 0
 #endif
 
-/* ------------------------------------------------------------------ */
-/*  Internal types                                                     */
-/* ------------------------------------------------------------------ */
+/* -------------------------------------------------------------------------- */
+/* Internal types                                                             */
+/* -------------------------------------------------------------------------- */
 
 #define PP__BLOCK_INIT_SIZE  4096
 #define PP__BLOCK_MAX_SIZE   ((size_t) 1 << 20)
 
 typedef struct pp_block {
     struct pp_block *next;
-    size_t           capacity;
-    size_t           used;
-    char             data[];
+    size_t capacity;
+    size_t used;
+    char data[];
 } pp_block;
 
 struct pp_arena {
     pp_block *blocks;
     pp_block *current;
-    size_t    next_capacity;
+    size_t next_capacity;
 };
 
 typedef enum {
@@ -249,28 +265,28 @@ typedef enum {
     PP__RAW_NEWLINE,
 } pp__tag;
 
-#define PP__WIDTH_INF  UINT32_MAX
+#define PP__WIDTH_INF UINT32_MAX
 
 struct pp_doc {
     pp__tag  tag;
     uint32_t flat_width;
     union {
-        struct { const char *str; size_t len; }       text;
+        struct { const char *str; size_t len; }         text;
         struct { uint32_t indent; pp_doc *doc; }        nest;
-        struct { pp_doc *doc; }                       dedent;
-        struct { pp_doc *left; pp_doc *right; }       concat;
-        struct { pp_doc *doc; }                       group;
+        struct { pp_doc *doc; }                         dedent;
+        struct { pp_doc *left; pp_doc *right; }         concat;
+        struct { pp_doc *doc; }                         group;
         struct { pp_doc *flat_doc; pp_doc *break_doc; } alt;
-        struct { pp_doc *doc; }                       suffix;
+        struct { pp_doc *doc; }                         suffix;
     } data;
 };
 
 /* Variable-size concat node — flat array of children. */
 typedef struct {
-    pp__tag   tag;          /* always PP__CONCAT_MANY */
-    uint32_t  flat_width;
-    uint32_t  count;
-    pp_doc   *children[];   /* flexible array member */
+    pp__tag tag;          /* always PP__CONCAT_MANY */
+    uint32_t flat_width;
+    uint32_t count;
+    pp_doc *children[];   /* flexible array member */
 } pp__concat_many;
 
 /* Tagged-pointer helpers (need struct pp_doc to be complete). */
@@ -297,17 +313,16 @@ pp__get_flat_width(pp_doc *doc) {
     return (tag == PP__TAG_LINE) ? 1 : 0;  /* line=1, nil/softline=0 */
 }
 
-/* ------------------------------------------------------------------ */
-/*  Arena allocator                                                    */
-/* ------------------------------------------------------------------ */
+/* -------------------------------------------------------------------------- */
+/* Arena allocator                                                            */
+/* -------------------------------------------------------------------------- */
 
 static pp_block *
 pp__block_new(size_t capacity) {
-    pp_block *blk = (pp_block *) malloc(sizeof(pp_block) + capacity);
-    if (!blk) return NULL;
-    blk->next     = NULL;
+    pp_block *blk = (pp_block *) pp__alloc(sizeof(pp_block) + capacity);
+    blk->next = NULL;
     blk->capacity = capacity;
-    blk->used     = 0;
+    blk->used = 0;
     return blk;
 }
 
@@ -318,26 +333,24 @@ pp__grow_capacity(size_t cur) {
 }
 
 PP_API pp_arena *
-pp_arena_create(void) {
-    pp_arena *arena = (pp_arena *) malloc(sizeof(pp_arena));
-    if (!arena) return NULL;
-    arena->blocks        = pp__block_new(PP__BLOCK_INIT_SIZE);
-    arena->current       = arena->blocks;
+pp_arena_new(void) {
+    pp_arena *arena = (pp_arena *) pp__alloc(sizeof(pp_arena));
+    arena->blocks = pp__block_new(PP__BLOCK_INIT_SIZE);
+    arena->current = arena->blocks;
     arena->next_capacity = pp__grow_capacity(PP__BLOCK_INIT_SIZE);
-    if (!arena->current) { free(arena); return NULL; }
     return arena;
 }
 
 PP_API void
-pp_arena_destroy(pp_arena *arena) {
+pp_arena_free(pp_arena *arena) {
     if (!arena) return;
     pp_block *blk = arena->blocks;
     while (blk) {
         pp_block *next = blk->next;
-        free(blk);
+        PP_FREE(blk);
         blk = next;
     }
-    free(arena);
+    PP_FREE(arena);
 }
 
 PP_API void
@@ -345,7 +358,7 @@ pp_arena_reset(pp_arena *arena) {
     if (!arena) return;
     for (pp_block *blk = arena->blocks; blk; blk = blk->next)
         blk->used = 0;
-    arena->current       = arena->blocks;
+    arena->current = arena->blocks;
     arena->next_capacity = pp__grow_capacity(arena->blocks->capacity);
 }
 
@@ -372,10 +385,9 @@ pp__arena_alloc_slow(pp_arena *arena, size_t size) {
     if (size > cap) cap = size;
 
     pp_block *nb = pp__block_new(cap);
-    if (!nb) return NULL;
-    nb->next              = arena->current->next;
-    arena->current->next  = nb;
-    arena->current        = nb;
+    nb->next = arena->current->next;
+    arena->current->next = nb;
+    arena->current = nb;
 
     if (cap == arena->next_capacity)
         arena->next_capacity = pp__grow_capacity(cap);
@@ -397,23 +409,24 @@ pp__arena_alloc(pp_arena *arena, size_t size, size_t align) {
     return pp__arena_alloc_slow(arena, size);
 }
 
-/* ------------------------------------------------------------------ */
-/*  Document constructors                                              */
-/* ------------------------------------------------------------------ */
+/* -------------------------------------------------------------------------- */
+/* Document constructors                                                      */
+/* -------------------------------------------------------------------------- */
 
 static inline pp_doc *
 pp__doc_new(pp_arena *arena, pp__tag tag) {
     pp_doc *node = (pp_doc *) pp__arena_alloc(arena, sizeof(pp_doc), PP__ALIGNOF(pp_doc));
-    if (!node) return NULL;
+
     node->tag = tag;
     return node;
 }
 
 static inline uint32_t
 pp__flat_width_add(uint32_t lhs, uint32_t rhs) {
-    if (lhs == PP__WIDTH_INF || rhs == PP__WIDTH_INF) return PP__WIDTH_INF;
-    uint32_t sum = lhs + rhs;
-    return sum < lhs ? PP__WIDTH_INF : sum;
+    /* Widen to 64-bit: overflow and INF inputs both produce a value >
+     * UINT32_MAX, which clamps to PP__WIDTH_INF in one comparison. */
+    uint64_t sum = (uint64_t) lhs + rhs;
+    return sum >= PP__WIDTH_INF ? PP__WIDTH_INF : (uint32_t) sum;
 }
 
 PP_API pp_doc *
@@ -427,7 +440,7 @@ pp_text_borrowed(pp_arena *arena, const char *str, size_t len) {
     if (len == 0) return pp_nil(arena);
     if (len <= PP__MAX_ITEXT) return pp__make_itext(str, (uint32_t) len);
     pp_doc *node = pp__doc_new(arena, PP__TEXT);
-    if (!node) return NULL;
+
     node->data.text.str = str;
     node->data.text.len = len;
     node->flat_width = len > PP__WIDTH_INF ? PP__WIDTH_INF : (uint32_t) len;
@@ -456,9 +469,9 @@ PP_API pp_doc *
 pp_nest(pp_arena *arena, uint32_t indent, pp_doc *doc) {
     if (indent == 0) return doc;
     pp_doc *node = pp__doc_new(arena, PP__NEST);
-    if (!node) return NULL;
+
     node->data.nest.indent = indent;
-    node->data.nest.doc    = doc;
+    node->data.nest.doc = doc;
     node->flat_width = pp__get_flat_width(doc);
     return node;
 }
@@ -466,7 +479,7 @@ pp_nest(pp_arena *arena, uint32_t indent, pp_doc *doc) {
 PP_API pp_doc *
 pp_dedent(pp_arena *arena, pp_doc *doc) {
     pp_doc *node = pp__doc_new(arena, PP__DEDENT);
-    if (!node) return NULL;
+
     node->data.dedent.doc = doc;
     node->flat_width = pp__get_flat_width(doc);
     return node;
@@ -477,26 +490,22 @@ pp_concat(pp_arena *arena, pp_doc *left, pp_doc *right) {
     if (PP__IS_NIL(left)) return right;
     if (PP__IS_NIL(right)) return left;
     pp_doc *node = pp__doc_new(arena, PP__CONCAT);
-    if (!node) return NULL;
+
     node->data.concat.left  = left;
     node->data.concat.right = right;
-    node->flat_width = pp__flat_width_add(pp__get_flat_width(left),
-                                          pp__get_flat_width(right));
+    node->flat_width = pp__flat_width_add(pp__get_flat_width(left), pp__get_flat_width(right));
     return node;
 }
 
 PP_API pp_doc *
 pp_concat_many(pp_arena *arena, pp_doc **docs, size_t count) {
     switch (count) {
-    case 0: return pp_nil(arena);
-    case 1: return docs[0];
-    case 2: return pp_concat(arena, docs[0], docs[1]);
-    case 3: return pp_concat(arena, docs[0],
-                   pp_concat(arena, docs[1], docs[2]));
-    case 4: return pp_concat(arena, docs[0],
-                   pp_concat(arena, docs[1],
-                   pp_concat(arena, docs[2], docs[3])));
-    default: break;
+        case 0: return pp_nil(arena);
+        case 1: return docs[0];
+        case 2: return pp_concat(arena, docs[0], docs[1]);
+        case 3: return pp_concat(arena, docs[0], pp_concat(arena, docs[1], docs[2]));
+        case 4: return pp_concat(arena, docs[0], pp_concat(arena, docs[1], pp_concat(arena, docs[2], docs[3])));
+        default: break;
     }
 
     /* For 5+ children, allocate a flat CONCAT_MANY node.
@@ -504,7 +513,7 @@ pp_concat_many(pp_arena *arena, pp_doc **docs, size_t count) {
     size_t alloc_size = sizeof(pp__concat_many) + count * sizeof(pp_doc *);
     pp__concat_many *node = (pp__concat_many *) pp__arena_alloc(
         arena, alloc_size, PP__ALIGNOF(pp__concat_many));
-    if (!node) return NULL;
+
     node->tag   = PP__CONCAT_MANY;
     node->count = (uint32_t) count;
 
@@ -521,7 +530,7 @@ pp_concat_many(pp_arena *arena, pp_doc **docs, size_t count) {
 PP_API pp_doc *
 pp_group(pp_arena *arena, pp_doc *doc) {
     pp_doc *node = pp__doc_new(arena, PP__GROUP);
-    if (!node) return NULL;
+
     node->data.group.doc = doc;
     node->flat_width = pp__get_flat_width(doc);
     return node;
@@ -530,7 +539,7 @@ pp_group(pp_arena *arena, pp_doc *doc) {
 PP_API pp_doc *
 pp_alt(pp_arena *arena, pp_doc *flat_doc, pp_doc *break_doc) {
     pp_doc *node = pp__doc_new(arena, PP__ALT);
-    if (!node) return NULL;
+
     node->data.alt.flat_doc  = flat_doc;
     node->data.alt.break_doc = break_doc;
     node->flat_width = pp__get_flat_width(flat_doc);
@@ -540,7 +549,7 @@ pp_alt(pp_arena *arena, pp_doc *flat_doc, pp_doc *break_doc) {
 PP_API pp_doc *
 pp_line_suffix(pp_arena *arena, pp_doc *doc) {
     pp_doc *node = pp__doc_new(arena, PP__LINE_SUFFIX);
-    if (!node) return NULL;
+
     node->data.suffix.doc = doc;
     node->flat_width = 0;
     return node;
@@ -549,7 +558,7 @@ pp_line_suffix(pp_arena *arena, pp_doc *doc) {
 PP_API pp_doc *
 pp_break_parent(pp_arena *arena) {
     pp_doc *node = pp__doc_new(arena, PP__BREAK_PARENT);
-    if (!node) return NULL;
+
     node->flat_width = 0;
     return node;
 }
@@ -568,7 +577,6 @@ pp_join(pp_arena *arena, pp_doc *sep, pp_doc **docs, size_t count) {
     size_t total = count * 2 - 1;
     pp_doc **items = (pp_doc **) pp__arena_alloc(
         arena, total * sizeof(pp_doc *), PP__ALIGNOF(pp_doc *));
-    if (!items) return NULL;
     for (size_t idx = 0; idx < count; idx++) {
         items[idx * 2] = docs[idx];
         if (idx < count - 1) items[idx * 2 + 1] = sep;
@@ -592,9 +600,9 @@ pp_text_or_nil(pp_arena *arena, const char *str) {
     return pp_text_borrowed(arena, str, strlen(str));
 }
 
-/* ------------------------------------------------------------------ */
-/*  Rendering engine                                                   */
-/* ------------------------------------------------------------------ */
+/* -------------------------------------------------------------------------- */
+/* Rendering engine                                                           */
+/* -------------------------------------------------------------------------- */
 
 typedef enum { PP__MODE_FLAT, PP__MODE_BREAK } pp__mode;
 
@@ -617,7 +625,7 @@ static inline void
 pp__stack_init(pp__stack *stk) {
     stk->items = stk->inline_buf;
     stk->count = 0;
-    stk->cap   = PP__STACK_INLINE_CAP;
+    stk->cap = PP__STACK_INLINE_CAP;
 }
 
 static void
@@ -625,10 +633,10 @@ pp__stack_grow(pp__stack *stk) {
     size_t new_cap = stk->cap * 2;
     pp__work *new_items;
     if (stk->items == stk->inline_buf) {
-        new_items = (pp__work *) malloc(new_cap * sizeof(pp__work));
+        new_items = (pp__work *) pp__alloc(new_cap * sizeof(pp__work));
         memcpy(new_items, stk->inline_buf, stk->count * sizeof(pp__work));
     } else {
-        new_items = (pp__work *) realloc(stk->items, new_cap * sizeof(pp__work));
+        new_items = (pp__work *) pp__realloc(stk->items, new_cap * sizeof(pp__work));
     }
     stk->items = new_items;
     stk->cap   = new_cap;
@@ -652,7 +660,7 @@ pp__stack_pop(pp__stack *stk) {
 static inline void
 pp__stack_free(pp__stack *stk) {
     if (stk->items != stk->inline_buf)
-        free(stk->items);
+        PP_FREE(stk->items);
 }
 
 /* --- Output buffer --- */
@@ -660,14 +668,14 @@ pp__stack_free(pp__stack *stk) {
 #define PP__BUF_INIT_CAP 256
 
 typedef struct {
-    char   *data;
-    size_t  len;
-    size_t  cap;
+    char *data;
+    size_t len;
+    size_t cap;
 } pp__buf;
 
 static inline void
 pp__buf_init(pp__buf *buf) {
-    buf->data = (char *) malloc(PP__BUF_INIT_CAP);
+    buf->data = (char *) pp__alloc(PP__BUF_INIT_CAP);
     buf->len  = 0;
     buf->cap  = PP__BUF_INIT_CAP;
 }
@@ -678,7 +686,7 @@ pp__buf_grow(pp__buf *buf, size_t need) {
     size_t required = buf->len + need;
     while (cap < required) cap *= 2;
     buf->cap = cap;
-    buf->data = (char *) realloc(buf->data, cap);
+    buf->data = (char *) pp__realloc(buf->data, cap);
 }
 
 static inline void
@@ -706,7 +714,7 @@ pp__buf_finish(pp__buf *buf) {
 
 static inline void
 pp__buf_free(pp__buf *buf) {
-    free(buf->data);
+    PP_FREE(buf->data);
 }
 
 /* --- Suffix list --- */
@@ -732,10 +740,10 @@ pp__suffix_grow(pp__suffix_list *sl) {
     size_t new_cap = sl->cap * 2;
     pp__work *new_items;
     if (sl->items == sl->inline_buf) {
-        new_items = (pp__work *) malloc(new_cap * sizeof(pp__work));
+        new_items = (pp__work *) pp__alloc(new_cap * sizeof(pp__work));
         memcpy(new_items, sl->inline_buf, sl->count * sizeof(pp__work));
     } else {
-        new_items = (pp__work *) realloc(sl->items, new_cap * sizeof(pp__work));
+        new_items = (pp__work *) pp__realloc(sl->items, new_cap * sizeof(pp__work));
     }
     sl->items = new_items;
     sl->cap   = new_cap;
@@ -754,7 +762,7 @@ pp__suffix_push(pp__suffix_list *sl, uint32_t indent, pp__mode mode, pp_doc *doc
 static inline void
 pp__suffix_free(pp__suffix_list *sl) {
     if (sl->items != sl->inline_buf)
-        free(sl->items);
+        PP_FREE(sl->items);
 }
 
 /* --- Layout engine --- */
@@ -957,5 +965,4 @@ pp_render_to(pp_doc *doc, uint32_t width, char *dst, size_t bufsize) {
     return needed;
 }
 
-#endif /* PP_IMPLEMENTATION_INCLUDED */
 #endif /* PP_IMPLEMENTATION */

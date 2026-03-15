@@ -40,58 +40,58 @@ static int tests_passed = 0;
 
 static int
 test_nil(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     pp_doc *doc = pp_nil(arena);
     char *out = pp_render(doc, 80);
     ASSERT_STR_EQ(out, "");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_text(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     pp_doc *doc = pp_text(arena, "hello");
     char *out = pp_render(doc, 80);
     ASSERT_STR_EQ(out, "hello");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_text_len(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     pp_doc *doc = pp_text_borrowed(arena, "hello world", 5);
     char *out = pp_render(doc, 80);
     ASSERT_STR_EQ(out, "hello");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_concat(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     pp_doc *doc = pp_concat(arena, pp_text(arena, "hello"), pp_text(arena, " world"));
     char *out = pp_render(doc, 80);
     ASSERT_STR_EQ(out, "hello world");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_line_break_mode(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     /* No group → break mode → line emits newline. */
     pp_doc *doc = pp_concat(arena, pp_text(arena, "a"),
                  pp_concat(arena, pp_line(arena), pp_text(arena, "b")));
     char *out = pp_render(doc, 80);
     ASSERT_STR_EQ(out, "a\nb");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
@@ -101,7 +101,7 @@ test_line_break_mode(void) {
 
 static int
 test_group_flat(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     /* "a line b" grouped with width=80 should flatten to "a b". */
     pp_doc *doc = pp_group(arena,
         pp_concat(arena, pp_text(arena, "a"),
@@ -109,13 +109,13 @@ test_group_flat(void) {
     char *out = pp_render(doc, 80);
     ASSERT_STR_EQ(out, "a b");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_group_break(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     /* Same doc but width=1 → must break. */
     pp_doc *doc = pp_group(arena,
         pp_concat(arena, pp_text(arena, "a"),
@@ -123,7 +123,7 @@ test_group_break(void) {
     char *out = pp_render(doc, 1);
     ASSERT_STR_EQ(out, "a\nb");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
@@ -133,7 +133,7 @@ test_group_break(void) {
 
 static int
 test_nest(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     /* nest(2, "a" <> line <> "b") should indent "b" by 2 when broken. */
     pp_doc *doc = pp_nest(arena, 2,
         pp_concat(arena, pp_text(arena, "a"),
@@ -141,13 +141,13 @@ test_nest(void) {
     char *out = pp_render(doc, 80);
     ASSERT_STR_EQ(out, "a\n  b");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_nest_group_flat(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     pp_doc *doc = pp_group(arena,
         pp_nest(arena, 2,
             pp_concat(arena, pp_text(arena, "a"),
@@ -155,13 +155,13 @@ test_nest_group_flat(void) {
     char *out = pp_render(doc, 80);
     ASSERT_STR_EQ(out, "a b");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_nest_group_break(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     pp_doc *doc = pp_group(arena,
         pp_nest(arena, 2,
             pp_concat(arena, pp_text(arena, "a"),
@@ -169,7 +169,7 @@ test_nest_group_break(void) {
     char *out = pp_render(doc, 1);
     ASSERT_STR_EQ(out, "a\n  b");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
@@ -179,7 +179,7 @@ test_nest_group_break(void) {
 
 static int
 test_hardline(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     /* Hardline should never flatten, even in a group. */
     pp_doc *doc = pp_group(arena,
         pp_concat(arena, pp_text(arena, "a"),
@@ -187,13 +187,13 @@ test_hardline(void) {
     char *out = pp_render(doc, 80);
     ASSERT_STR_EQ(out, "a\nb");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_softline_flat(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     /* Softline flattened → "" (nothing). */
     pp_doc *doc = pp_group(arena,
         pp_concat(arena, pp_text(arena, "a"),
@@ -201,20 +201,20 @@ test_softline_flat(void) {
     char *out = pp_render(doc, 80);
     ASSERT_STR_EQ(out, "ab");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_softline_break(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     pp_doc *doc = pp_group(arena,
         pp_concat(arena, pp_text(arena, "a"),
         pp_concat(arena, pp_softline(arena), pp_text(arena, "b"))));
     char *out = pp_render(doc, 1);
     ASSERT_STR_EQ(out, "a\nb");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
@@ -224,7 +224,7 @@ test_softline_break(void) {
 
 static int
 test_join(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     pp_doc *items[] = {
         pp_text(arena, "a"),
         pp_text(arena, "b"),
@@ -234,24 +234,24 @@ test_join(void) {
     char *out = pp_render(doc, 80);
     ASSERT_STR_EQ(out, "a, b, c");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_join_empty(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     pp_doc *doc = pp_join(arena, pp_text(arena, ", "), NULL, 0);
     char *out = pp_render(doc, 80);
     ASSERT_STR_EQ(out, "");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_concat_many(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     pp_doc *items[] = {
         pp_text(arena, "a"),
         pp_text(arena, "b"),
@@ -261,7 +261,7 @@ test_concat_many(void) {
     char *out = pp_render(doc, 80);
     ASSERT_STR_EQ(out, "abc");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
@@ -271,7 +271,7 @@ test_concat_many(void) {
 
 static int
 test_surround_flat(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     pp_doc *body = pp_join(arena, pp_text(arena, ", "),
         (pp_doc *[]){ pp_text(arena, "1"), pp_text(arena, "2") }, 2);
     pp_doc *doc = pp_group(arena,
@@ -279,13 +279,13 @@ test_surround_flat(void) {
     char *out = pp_render(doc, 80);
     ASSERT_STR_EQ(out, "[ 1, 2 ]");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_surround_break(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     pp_doc *body = pp_join(arena, pp_text(arena, ", "),
         (pp_doc *[]){ pp_text(arena, "1"), pp_text(arena, "2") }, 2);
     pp_doc *doc = pp_group(arena,
@@ -293,7 +293,7 @@ test_surround_break(void) {
     char *out = pp_render(doc, 5);
     ASSERT_STR_EQ(out, "[\n  1, 2\n]");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
@@ -321,23 +321,23 @@ ite(pp_arena *arena, pp_doc *cond, pp_doc *then_doc, pp_doc *else_doc) {
 
 static int
 test_ite_flat(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     pp_doc *doc = ite(arena, pp_text(arena, "a"), pp_text(arena, "b"), pp_text(arena, "c"));
     char *out = pp_render(doc, 80);
     ASSERT_STR_EQ(out, "if a then b else c");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_ite_break(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     pp_doc *doc = ite(arena, pp_text(arena, "a"), pp_text(arena, "b"), pp_text(arena, "c"));
     char *out = pp_render(doc, 10);
     ASSERT_STR_EQ(out, "if\n  a\nthen\n  b\nelse\n  c");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
@@ -347,7 +347,7 @@ test_ite_break(void) {
 
 static int
 test_nested_groups(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     /* Inner group can be flat even when outer group breaks. */
     pp_doc *inner = pp_group(arena,
         pp_concat(arena, pp_text(arena, "x"),
@@ -367,7 +367,7 @@ test_nested_groups(void) {
     ASSERT_STR_EQ(out, "aaaaaaaaaaaa\nx y");
     free(out);
 
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
@@ -377,7 +377,7 @@ test_nested_groups(void) {
 
 static int
 test_render_to(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     pp_doc *doc = pp_text(arena, "hello");
 
     /* Query required size. */
@@ -396,7 +396,7 @@ test_render_to(void) {
     ASSERT_EQ(wrote, 5);  /* still reports full size needed */
     ASSERT_STR_EQ(small, "hel");
 
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
@@ -406,7 +406,7 @@ test_render_to(void) {
 
 static int
 test_arena_reset(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
 
     /* First round. */
     pp_doc *doc = pp_text(arena, "first");
@@ -421,7 +421,7 @@ test_arena_reset(void) {
     ASSERT_STR_EQ(out, "second");
     free(out);
 
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
@@ -431,7 +431,7 @@ test_arena_reset(void) {
 
 static int
 test_deep_nesting(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     pp_doc *doc = pp_text(arena, "x");
     for (int idx = 0; idx < 1000; idx++) {
         doc = pp_group(arena, pp_nest(arena, 1, pp_concat(arena, pp_line(arena), doc)));
@@ -441,7 +441,7 @@ test_deep_nesting(void) {
        it contains "x". */
     int found = (strstr(out, "x") != NULL);
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     ASSERT_EQ(found, 1);
     return 0;
 }
@@ -452,7 +452,7 @@ test_deep_nesting(void) {
 
 static int
 test_json_like(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
 
     /* Build: { "a": 1, "b": [2, 3] } */
     pp_doc *sep = pp_concat(arena, pp_text(arena, ","), pp_line(arena));
@@ -479,7 +479,7 @@ test_json_like(void) {
     ASSERT_STR_EQ(out, "{\n  \"a\": 1,\n  \"b\": [ 2, 3 ]\n}");
     free(out);
 
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
@@ -489,13 +489,13 @@ test_json_like(void) {
 
 static int
 test_nil_concat(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     pp_doc *doc = pp_concat(arena, pp_nil(arena),
                  pp_concat(arena, pp_text(arena, "x"), pp_nil(arena)));
     char *out = pp_render(doc, 80);
     ASSERT_STR_EQ(out, "x");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
@@ -505,7 +505,7 @@ test_nil_concat(void) {
 
 static int
 test_exact_width(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     /* "abc" <> line <> "de" → flat = "abc de" = 6 chars */
     pp_doc *doc = pp_group(arena,
         pp_concat(arena, pp_text(arena, "abc"),
@@ -519,7 +519,7 @@ test_exact_width(void) {
     ASSERT_STR_EQ(out, "abc\nde");
     free(out);
 
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
@@ -529,7 +529,7 @@ test_exact_width(void) {
 
 static int
 test_alt_flat(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     /* Ruby modifier-if: flat → "body if cond", break → "if cond\n  body\nend" */
     pp_doc *doc = pp_group(arena,
         pp_alt(arena,
@@ -544,13 +544,13 @@ test_alt_flat(void) {
     ASSERT_STR_EQ(out, "a if 1");
     free(out);
 
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_alt_break(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     /* Same doc but narrow → block form. */
     pp_doc *doc = pp_group(arena,
         pp_alt(arena,
@@ -564,13 +564,13 @@ test_alt_break(void) {
     ASSERT_STR_EQ(out, "if 1\n  a\nend");
     free(out);
 
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_alt_nested(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     /* Alt inside a larger group — verify mode propagates correctly. */
     pp_doc *alt = pp_alt(arena,
         pp_text(arena, "x"),
@@ -589,13 +589,13 @@ test_alt_nested(void) {
     ASSERT_STR_EQ(out, "prefix\nX");
     free(out);
 
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_alt_with_hardline(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     /* PP_ALT inside a group that also has a hardline — the group must
        still set BREAK mode so the alt picks break_doc. */
     pp_doc *alt = pp_alt(arena,
@@ -612,7 +612,7 @@ test_alt_with_hardline(void) {
     ASSERT_STR_EQ(out, "a\nb\nBREAK");
     free(out);
 
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
@@ -622,7 +622,7 @@ test_alt_with_hardline(void) {
 
 static int
 test_dedent_embdoc(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     /* Simulate: class Foo\n  def bar\n  end\n=begin\ncomment\n=end\nend */
     pp_doc *embdoc = pp_dedent(arena,
         pp_concat(arena, pp_hardline(arena),
@@ -645,13 +645,13 @@ test_dedent_embdoc(void) {
     ASSERT_STR_EQ(out, "\n  def bar\n  end\n=begin\ncomment\n=end\n  more_code");
     free(out);
 
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_dedent_nested(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     /* Dedent inside double nesting — should still go to column 0. */
     pp_doc *inner = pp_dedent(arena,
         pp_concat(arena, pp_hardline(arena),
@@ -670,7 +670,7 @@ test_dedent_nested(void) {
     ASSERT_STR_EQ(out, "\n    \n        deep\ncol0\n        still_deep");
     free(out);
 
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
@@ -680,7 +680,7 @@ test_dedent_nested(void) {
 
 static int
 test_line_suffix_heredoc(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     /* Ruby heredoc: foo(<<~HEREDOC)\n  hello\nHEREDOC\nnext */
     pp_doc *heredoc_body = pp_dedent(arena,
         pp_concat(arena, pp_hardline(arena),
@@ -699,13 +699,13 @@ test_line_suffix_heredoc(void) {
     ASSERT_STR_EQ(out, "foo(<<~HEREDOC)\n  hello\nHEREDOC\nnext");
     free(out);
 
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_line_suffix_multiple(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     /* Two heredocs on the same line — both flushed at the next newline. */
     pp_doc *body1 = pp_dedent(arena,
         pp_concat(arena, pp_hardline(arena),
@@ -733,13 +733,13 @@ test_line_suffix_multiple(void) {
     ASSERT_STR_EQ(out, "f(<<~H1, <<~H2)\none\nH1\ntwo\nH2\ndone");
     free(out);
 
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_break_parent(void) {
-    pp_arena *arena = pp_arena_create();
+    pp_arena *arena = pp_arena_new();
     /* Suffix with no natural newline — break_parent forces flush. */
     pp_doc *doc = pp_concat(arena, pp_text(arena, "before"),
                  pp_concat(arena, pp_line_suffix(arena, pp_text(arena, " SUFFIX")),
@@ -750,7 +750,7 @@ test_break_parent(void) {
     ASSERT_STR_EQ(out, "before SUFFIX\nafter");
     free(out);
 
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
@@ -759,9 +759,9 @@ test_break_parent(void) {
 /* ------------------------------------------------------------------ */
 
 static int
-test_pp_cats(void) {
-    pp_arena *arena = pp_arena_create();
-    pp_doc *doc = pp_cats(arena,
+test_pp_concats(void) {
+    pp_arena *arena = pp_arena_new();
+    pp_doc *doc = pp_concats(arena,
         pp_text(arena, "a"),
         pp_text(arena, "b"),
         pp_text(arena, "c"),
@@ -769,21 +769,21 @@ test_pp_cats(void) {
     char *out = pp_render(doc, 80);
     ASSERT_STR_EQ(out, "abcd");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
 static int
 test_text_or_nil(void) {
-    pp_arena *arena = pp_arena_create();
-    pp_doc *doc = pp_cats(arena,
+    pp_arena *arena = pp_arena_new();
+    pp_doc *doc = pp_concats(arena,
         pp_text(arena, "hello"),
         pp_text_or_nil(arena, NULL),
         pp_text_or_nil(arena, " world"));
     char *out = pp_render(doc, 80);
     ASSERT_STR_EQ(out, "hello world");
     free(out);
-    pp_arena_destroy(arena);
+    pp_arena_free(arena);
     return 0;
 }
 
@@ -831,7 +831,7 @@ main(void) {
     RUN(test_line_suffix_heredoc);
     RUN(test_line_suffix_multiple);
     RUN(test_break_parent);
-    RUN(test_pp_cats);
+    RUN(test_pp_concats);
     RUN(test_text_or_nil);
 
     printf("\n%d / %d tests passed.\n", tests_passed, tests_run);
