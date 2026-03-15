@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            cc: gcc
+          - os: ubuntu-latest
+            cc: clang
+          - os: macos-latest
+            cc: clang
+          - os: windows-latest
+            cc: cl
+
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.os }} (${{ matrix.cc }})
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (*nix)
+        if: runner.os != 'Windows'
+        run: |
+          cmake -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=${{ matrix.cc }} \
+            -DPP_SANITIZERS=OFF
+
+      - name: Configure (Windows)
+        if: runner.os == 'Windows'
+        run: cmake -B build -DPP_SANITIZERS=OFF
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Test (*nix)
+        if: runner.os != 'Windows'
+        run: ./build/test_pp
+
+      - name: Test (Windows)
+        if: runner.os == 'Windows'
+        run: build\Release\test_pp.exe
