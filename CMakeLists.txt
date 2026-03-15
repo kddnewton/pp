@@ -30,11 +30,36 @@ endif()
 add_library(pp INTERFACE)
 target_include_directories(pp INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 
-enable_testing()
-
 add_executable(test_pp test.c)
 target_link_libraries(test_pp PRIVATE pp)
-add_test(NAME test_pp COMMAND test_pp)
 
 add_executable(bench_pp bench.c)
 target_link_libraries(bench_pp PRIVATE pp)
+
+# Custom targets for convenience:
+#   cmake --build build --target test    (build + run tests)
+#   cmake --build build --target bench   (build + run benchmarks)
+#   cmake --build build --target docs    (build documentation)
+
+add_custom_target(test
+    COMMAND test_pp
+    DEPENDS test_pp
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+    COMMENT "Running tests..."
+)
+
+add_custom_target(bench
+    COMMAND bench_pp
+    DEPENDS bench_pp
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+    COMMENT "Running benchmarks..."
+)
+
+find_program(DOXYGEN doxygen)
+if(DOXYGEN)
+    add_custom_target(docs
+        COMMAND ${DOXYGEN} ${CMAKE_SOURCE_DIR}/Doxyfile
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        COMMENT "Building documentation..."
+    )
+endif()

@@ -2,7 +2,8 @@ PROJECT_NAME           = "pp"
 PROJECT_BRIEF          = "A Prettier Printer — single-header C99 library"
 OUTPUT_DIRECTORY       = docs
 
-INPUT                  = pp.h
+INPUT                  = pp.h README.md
+USE_MDFILE_AS_MAINPAGE = README.md
 FILE_PATTERNS          = *.h
 RECURSIVE              = NO
 
@@ -10,9 +11,10 @@ RECURSIVE              = NO
 PREDEFINED             = PP_API= \
                          PP__NODISCARD= \
                          PP__RETURNS_NONNULL= \
-                         "PP__NONNULL(...)="
+                         "PP__NONNULL(...)=" \
+                         "__STDC_VERSION__=199901L"
 MACRO_EXPANSION        = YES
-EXPAND_ONLY_PREDEF     = YES
+EXPAND_ONLY_PREDEF     = NO
 ENABLE_PREPROCESSING   = YES
 
 # Hide the implementation section entirely.

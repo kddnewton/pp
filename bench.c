@@ -1,8 +1,8 @@
 /*
- * bench_pp.c — benchmarks for the pretty printer library.
+ * bench_pp.c -- benchmarks for the pretty printer library.
  *
  * Each benchmark runs a workload in a tight loop, reports elapsed time
- * and throughput.  Build with Release or Profile for meaningful numbers:
+ * and throughput. Build with Release or Profile for meaningful numbers:
  *
  *   cmake -DCMAKE_BUILD_TYPE=Release -DPP_SANITIZERS=OFF ..
  *   cmake -DCMAKE_BUILD_TYPE=Profile -DPP_SANITIZERS=OFF ..  (for gprof)
@@ -10,14 +10,15 @@
 
 #define PP_IMPLEMENTATION
 #include "pp.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
-/* ----------------------------------------------------------------------- */
-/*  Timing helpers                                                          */
-/* ----------------------------------------------------------------------- */
+/* -------------------------------------------------------------------------- */
+/* Timing helpers                                                             */
+/* -------------------------------------------------------------------------- */
 
 static double
 now_sec(void) {
@@ -41,9 +42,9 @@ bench_report(bench_result res) {
 /* Minimum wall-clock seconds to run each benchmark. */
 #define MIN_BENCH_SECS 1.0
 
-/* ----------------------------------------------------------------------- */
-/*  Benchmark: small document build + render                                */
-/* ----------------------------------------------------------------------- */
+/* -------------------------------------------------------------------------- */
+/* Benchmark: small document build + render                                   */
+/* -------------------------------------------------------------------------- */
 
 static bench_result
 bench_small_doc(void) {
@@ -51,15 +52,18 @@ bench_small_doc(void) {
     long iters = 0;
     double start = now_sec();
     double elapsed;
+    bench_result res;
 
     do {
+        pp_doc *doc;
+        char *out;
         pp_arena_reset(arena);
 
         /* Build: group("hello" <> line <> "world") */
-        pp_doc *doc = pp_group(arena,
+        doc = pp_group(arena,
             pp_concat(arena, pp_text(arena, "hello"),
-            pp_concat(arena, pp_line(arena), pp_text(arena, "world"))));
-        char *out = pp_render(doc, 80);
+            pp_concat(arena, pp_line(), pp_text(arena, "world"))));
+        out = pp_render(doc, 80);
         free(out);
 
         iters++;
@@ -67,21 +71,25 @@ bench_small_doc(void) {
     } while (elapsed < MIN_BENCH_SECS);
 
     pp_arena_free(arena);
-    return (bench_result){ "small_doc (build+render)", elapsed, iters };
+    res.name = "small_doc (build+render)";
+    res.elapsed_sec = elapsed;
+    res.iterations = iters;
+    return res;
 }
 
-/* ----------------------------------------------------------------------- */
-/*  Benchmark: JSON-like nested structure                                   */
-/* ----------------------------------------------------------------------- */
+/* -------------------------------------------------------------------------- */
+/* Benchmark: JSON-like nested structure                                      */
+/* -------------------------------------------------------------------------- */
 
 static pp_doc *
 make_json_array(pp_arena *arena, int depth, int width) {
-    pp_doc *sep = pp_concat(arena, pp_text(arena, ","), pp_line(arena));
+    pp_doc *sep = pp_concat(arena, pp_text(arena, ","), pp_line());
 
     if (depth <= 0) {
         pp_doc *items[8];
         int count = width < 8 ? width : 8;
-        for (int idx = 0; idx < count; idx++)
+        int idx;
+        for (idx = 0; idx < count; idx++)
             items[idx] = pp_text(arena, "42");
         return pp_group(arena,
             pp_surround(arena, 2, pp_text(arena, "["),
@@ -89,15 +97,18 @@ make_json_array(pp_arena *arena, int depth, int width) {
                 pp_text(arena, "]")));
     }
 
-    pp_doc *items[4];
-    int count = width < 4 ? width : 4;
-    for (int idx = 0; idx < count; idx++)
-        items[idx] = make_json_array(arena, depth - 1, width);
+    {
+        pp_doc *items[4];
+        int count = width < 4 ? width : 4;
+        int idx;
+        for (idx = 0; idx < count; idx++)
+            items[idx] = make_json_array(arena, depth - 1, width);
 
-    return pp_group(arena,
-        pp_surround(arena, 2, pp_text(arena, "["),
-            pp_join(arena, sep, items, (size_t) count),
-            pp_text(arena, "]")));
+        return pp_group(arena,
+            pp_surround(arena, 2, pp_text(arena, "["),
+                pp_join(arena, sep, items, (size_t) count),
+                pp_text(arena, "]")));
+    }
 }
 
 static bench_result
@@ -106,12 +117,15 @@ bench_json_nested(void) {
     long iters = 0;
     double start = now_sec();
     double elapsed;
+    bench_result res;
 
     do {
+        pp_doc *doc;
+        char *out;
         pp_arena_reset(arena);
 
-        pp_doc *doc = make_json_array(arena, 3, 4);
-        char *out = pp_render(doc, 60);
+        doc = make_json_array(arena, 3, 4);
+        out = pp_render(doc, 60);
         free(out);
 
         iters++;
@@ -119,12 +133,15 @@ bench_json_nested(void) {
     } while (elapsed < MIN_BENCH_SECS);
 
     pp_arena_free(arena);
-    return (bench_result){ "json_nested (depth=3,w=4)", elapsed, iters };
+    res.name = "json_nested (depth=3,w=4)";
+    res.elapsed_sec = elapsed;
+    res.iterations = iters;
+    return res;
 }
 
-/* ----------------------------------------------------------------------- */
-/*  Benchmark: wide join (many siblings)                                    */
-/* ----------------------------------------------------------------------- */
+/* -------------------------------------------------------------------------- */
+/* Benchmark: wide join (many siblings)                                       */
+/* -------------------------------------------------------------------------- */
 
 #define WIDE_JOIN_COUNT 500
 
@@ -134,21 +151,26 @@ bench_wide_join(void) {
     long iters = 0;
     double start = now_sec();
     double elapsed;
+    bench_result res;
 
     pp_doc *items[WIDE_JOIN_COUNT];
 
     do {
+        int idx;
+        pp_doc *sep;
+        pp_doc *doc;
+        char *out;
         pp_arena_reset(arena);
 
-        for (int idx = 0; idx < WIDE_JOIN_COUNT; idx++)
+        for (idx = 0; idx < WIDE_JOIN_COUNT; idx++)
             items[idx] = pp_text(arena, "item");
 
-        pp_doc *sep = pp_concat(arena, pp_text(arena, ","), pp_line(arena));
-        pp_doc *doc = pp_group(arena,
+        sep = pp_concat(arena, pp_text(arena, ","), pp_line());
+        doc = pp_group(arena,
             pp_surround(arena, 2, pp_text(arena, "["),
                 pp_join(arena, sep, items, WIDE_JOIN_COUNT),
                 pp_text(arena, "]")));
-        char *out = pp_render(doc, 80);
+        out = pp_render(doc, 80);
         free(out);
 
         iters++;
@@ -156,12 +178,15 @@ bench_wide_join(void) {
     } while (elapsed < MIN_BENCH_SECS);
 
     pp_arena_free(arena);
-    return (bench_result){ "wide_join (500 items)", elapsed, iters };
+    res.name = "wide_join (500 items)";
+    res.elapsed_sec = elapsed;
+    res.iterations = iters;
+    return res;
 }
 
-/* ----------------------------------------------------------------------- */
-/*  Benchmark: deep nesting (stress stack growth)                           */
-/* ----------------------------------------------------------------------- */
+/* -------------------------------------------------------------------------- */
+/* Benchmark: deep nesting (stress stack growth)                              */
+/* -------------------------------------------------------------------------- */
 
 #define DEEP_NEST_DEPTH 2000
 
@@ -171,16 +196,20 @@ bench_deep_nesting(void) {
     long iters = 0;
     double start = now_sec();
     double elapsed;
+    bench_result res;
 
     do {
+        pp_doc *doc;
+        int idx;
+        char *out;
         pp_arena_reset(arena);
 
-        pp_doc *doc = pp_text(arena, "leaf");
-        for (int idx = 0; idx < DEEP_NEST_DEPTH; idx++)
+        doc = pp_text(arena, "leaf");
+        for (idx = 0; idx < DEEP_NEST_DEPTH; idx++)
             doc = pp_group(arena, pp_nest(arena, 1,
-                pp_concat(arena, pp_line(arena), doc)));
+                pp_concat(arena, pp_line(), doc)));
 
-        char *out = pp_render(doc, 80);
+        out = pp_render(doc, 80);
         free(out);
 
         iters++;
@@ -188,12 +217,15 @@ bench_deep_nesting(void) {
     } while (elapsed < MIN_BENCH_SECS);
 
     pp_arena_free(arena);
-    return (bench_result){ "deep_nesting (2000 levels)", elapsed, iters };
+    res.name = "deep_nesting (2000 levels)";
+    res.elapsed_sec = elapsed;
+    res.iterations = iters;
+    return res;
 }
 
-/* ----------------------------------------------------------------------- */
-/*  Benchmark: arena allocation throughput                                  */
-/* ----------------------------------------------------------------------- */
+/* -------------------------------------------------------------------------- */
+/* Benchmark: arena allocation throughput                                     */
+/* -------------------------------------------------------------------------- */
 
 #define ARENA_ALLOC_COUNT 100000
 
@@ -203,12 +235,14 @@ bench_arena_alloc(void) {
     long iters = 0;
     double start = now_sec();
     double elapsed;
+    bench_result res;
 
     do {
+        pp_doc *sink;
+        int idx;
         pp_arena_reset(arena);
 
-        pp_doc *sink;
-        for (int idx = 0; idx < ARENA_ALLOC_COUNT; idx++)
+        for (idx = 0; idx < ARENA_ALLOC_COUNT; idx++)
             sink = pp_text(arena, "x");
         (void) sink;
 
@@ -218,39 +252,45 @@ bench_arena_alloc(void) {
 
     pp_arena_free(arena);
 
-    bench_result res;
     res.name = "arena_alloc (100k texts)";
     res.elapsed_sec = elapsed;
     res.iterations = iters;
     return res;
 }
 
-/* ----------------------------------------------------------------------- */
-/*  Benchmark: render_to (pre-sized buffer, no malloc per render)           */
-/* ----------------------------------------------------------------------- */
+/* -------------------------------------------------------------------------- */
+/* Benchmark: render_to (pre-sized buffer, no malloc per render)              */
+/* -------------------------------------------------------------------------- */
 
 static bench_result
 bench_render_to(void) {
     pp_arena *arena = pp_arena_new();
+    pp_doc *sep;
+    pp_doc *items[20];
+    int idx;
+    pp_doc *doc;
+    size_t need;
+    char *buf;
+    long iters = 0;
+    double start;
+    double elapsed;
+    bench_result res;
 
     /* Build document once. */
-    pp_doc *sep = pp_concat(arena, pp_text(arena, ","), pp_line(arena));
-    pp_doc *items[20];
-    for (int idx = 0; idx < 20; idx++)
+    sep = pp_concat(arena, pp_text(arena, ","), pp_line());
+    for (idx = 0; idx < 20; idx++)
         items[idx] = pp_text(arena, "element");
 
-    pp_doc *doc = pp_group(arena,
+    doc = pp_group(arena,
         pp_surround(arena, 2, pp_text(arena, "["),
             pp_join(arena, sep, items, 20),
             pp_text(arena, "]")));
 
     /* Size the buffer. */
-    size_t need = pp_render_to(doc, 80, NULL, 0);
-    char *buf = (char *) malloc(need + 1);
+    need = pp_render_to(doc, 80, NULL, 0);
+    buf = (char *) malloc(need + 1);
 
-    long iters = 0;
-    double start = now_sec();
-    double elapsed;
+    start = now_sec();
 
     do {
         pp_render_to(doc, 80, buf, need + 1);
@@ -260,12 +300,15 @@ bench_render_to(void) {
 
     free(buf);
     pp_arena_free(arena);
-    return (bench_result){ "render_to (20 elems, reuse buf)", elapsed, iters };
+    res.name = "render_to (20 elems, reuse buf)";
+    res.elapsed_sec = elapsed;
+    res.iterations = iters;
+    return res;
 }
 
-/* ----------------------------------------------------------------------- */
-/*  Main                                                                    */
-/* ----------------------------------------------------------------------- */
+/* -------------------------------------------------------------------------- */
+/* Main.                                                                      */
+/* -------------------------------------------------------------------------- */
 
 int
 main(void) {
