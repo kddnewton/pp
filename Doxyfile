@@ -1,0 +1,40 @@
+PROJECT_NAME           = "pp"
+PROJECT_BRIEF          = "A Prettier Printer — single-header C99 library"
+OUTPUT_DIRECTORY       = docs
+
+INPUT                  = pp.h
+FILE_PATTERNS          = *.h
+RECURSIVE              = NO
+
+# Only document the public API (skip PP_IMPLEMENTATION internals).
+PREDEFINED             = PP_API= \
+                         PP__NODISCARD= \
+                         PP__RETURNS_NONNULL= \
+                         "PP__NONNULL(...)="
+MACRO_EXPANSION        = YES
+EXPAND_ONLY_PREDEF     = YES
+ENABLE_PREPROCESSING   = YES
+
+# Hide the implementation section entirely.
+EXCLUDE_SYMBOLS        = pp__*
+
+# Output settings.
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+HTML_OUTPUT            = html
+
+EXTRACT_ALL            = NO
+EXTRACT_STATIC         = NO
+HIDE_UNDOC_MEMBERS     = YES
+HIDE_UNDOC_CLASSES     = YES
+
+OPTIMIZE_OUTPUT_FOR_C  = YES
+TYPEDEF_HIDES_STRUCT   = YES
+
+QUIET                  = YES
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_AS_ERROR          = YES
+
+HAVE_DOT               = YES

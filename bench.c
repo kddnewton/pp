@@ -207,8 +207,10 @@ bench_arena_alloc(void) {
     do {
         pp_arena_reset(arena);
 
+        pp_doc *sink;
         for (int idx = 0; idx < ARENA_ALLOC_COUNT; idx++)
-            pp_text(arena, "x");
+            sink = pp_text(arena, "x");
+        (void) sink;
 
         iters++;
         elapsed = now_sec() - start;

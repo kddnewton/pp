@@ -1,14 +1,18 @@
-/*
- * pp.h — A Prettier Printer (Wadler, 2003) in C99
+/**
+ * @file pp.h
+ * @brief A Prettier Printer (Wadler, 2003) in C99.
  *
- * Single-header library. #include this file normally for declarations. In
- * exactly one .c file, #define PP_IMPLEMENTATION before including:
+ * Single-header library. @c \#include this file normally for declarations. In
+ * exactly one .c file, @c \#define @c PP_IMPLEMENTATION before including:
  *
- *   #define PP_IMPLEMENTATION
- *   #include "pp.h"
+ * @code
+ * #define PP_IMPLEMENTATION
+ * #include "pp.h"
+ * @endcode
  *
  * Options (define before including):
- *   PP_STATIC — make all functions static
+ * - @c PP_STATIC — make all functions static.
+ * - @c PP_MALLOC / @c PP_REALLOC / @c PP_FREE — plug in a custom allocator.
  */
 
 #ifndef PP_H
@@ -27,31 +31,77 @@ extern "C" {
 #    define PP_API
 #endif
 
-/* Opaque document handle. */
+/** @cond INTERNAL */
+#if defined(__GNUC__) || defined(__clang__)
+#    define PP__NODISCARD       __attribute__((warn_unused_result))
+#    define PP__NONNULL(...)    __attribute__((nonnull(__VA_ARGS__)))
+#    define PP__RETURNS_NONNULL __attribute__((returns_nonnull))
+#elif defined(_MSC_VER) && _MSC_VER >= 1700
+#    define PP__NODISCARD       _Check_return_
+#    define PP__NONNULL(...)
+#    define PP__RETURNS_NONNULL
+#else
+#    define PP__NODISCARD
+#    define PP__NONNULL(...)
+#    define PP__RETURNS_NONNULL
+#endif
+/** @endcond */
+
+/** Opaque document handle. */
 typedef struct pp_doc pp_doc;
 
-/* Arena for all document allocations. */
+/** Arena for all document allocations. */
 typedef struct pp_arena pp_arena;
 
-/*
- * Arena lifetime
+/**
+ * @name Arena lifetime
+ * @{
  */
 
-PP_API pp_arena * pp_arena_new(void);
-PP_API void pp_arena_free(pp_arena *arena);
-PP_API void pp_arena_reset(pp_arena *arena);
+/**
+ * Create a new arena.
+ * @return A fresh arena. Never NULL (aborts on OOM).
+ */
+PP_API pp_arena * pp_arena_new(void) PP__NODISCARD PP__RETURNS_NONNULL;
 
-/*
- * Document constructors - these mirror and extend the combinators in Wadler's
- * paper: nil, text, line, nest, concat (<>), group, etc.
+/**
+ * Destroy an arena and free all memory it owns.
+ * @param arena The arena to destroy.
+ */
+PP_API void pp_arena_free(pp_arena *arena) PP__NONNULL(1);
+
+/**
+ * Reset an arena for reuse without freeing the underlying memory.
+ * All previously allocated documents become invalid.
+ * @param arena The arena to reset.
+ */
+PP_API void pp_arena_reset(pp_arena *arena) PP__NONNULL(1);
+
+/** @} */
+
+/**
+ * @name Document constructors
+ *
+ * These mirror and extend the combinators in Wadler's paper:
+ * nil, text, line, nest, concat (<>), group, etc.
+ * @{
  */
 
-/* The empty document. */
-PP_API pp_doc * pp_nil(pp_arena *arena);
+/**
+ * The empty document. Produces no output.
+ * @param arena Allocation arena (unused; accepted for API consistency).
+ * @return The nil document.
+ */
+PP_API pp_doc * pp_nil(pp_arena *arena) PP__NODISCARD PP__RETURNS_NONNULL;
 
-/* Text node from a string. For literals, the length is resolved at compile
-   time (sizeof on GCC/Clang, strlen folded by the optimizer on MSVC). For
-   runtime char * values, falls back to strlen correctly on all compilers. */
+/**
+ * @def pp_text(arena_, str_)
+ * Create a text node from a string. For string literals the length is resolved
+ * at compile time; for runtime @c char* values it falls back to @c strlen.
+ * @param arena_ Allocation arena.
+ * @param str_   The string (literal or variable).
+ * @return A text document.
+ */
 #if defined(__GNUC__) || defined(__clang__)
 #    define pp_text(arena_, str_) \
         pp_text_borrowed((arena_), (str_), \
@@ -61,79 +111,218 @@ PP_API pp_doc * pp_nil(pp_arena *arena);
         pp_text_borrowed((arena_), (str_), strlen(str_))
 #endif
 
-/* A borrowed string with explicit length (must outlive the document tree). */
-PP_API pp_doc * pp_text_borrowed(pp_arena *arena, const char *str, size_t len);
-
-/* A line break; when flattened by group(), becomes a single space. */
-PP_API pp_doc * pp_line(pp_arena *arena);
-
-/* A line break that is never flattened (always breaks, even inside groups). */
-PP_API pp_doc * pp_hardline(pp_arena *arena);
-
-/* A line break that becomes empty when flattened. */
-PP_API pp_doc * pp_softline(pp_arena *arena);
-
-/* Nest (increase indentation by `indent` for all lines in `doc`). */
-PP_API pp_doc * pp_nest(pp_arena *arena, uint32_t indent, pp_doc *doc);
-
-/* Force indentation to column 0 for all lines in `doc`. */
-PP_API pp_doc * pp_dedent(pp_arena *arena, pp_doc *doc);
-
-/* Concatenation: left <> right */
-PP_API pp_doc * pp_concat(pp_arena *arena, pp_doc *left, pp_doc *right);
-
-/* Concatenate an array of documents. */
-PP_API pp_doc * pp_concat_many(pp_arena *arena, pp_doc **docs, size_t count);
-
-/* Group: try to flatten `doc` onto one line; break if it doesn't fit. */
-PP_API pp_doc * pp_group(pp_arena *arena, pp_doc *doc);
-
-/* Choose between two documents based on the enclosing group's mode. When the
- * group flattens: render `flat_doc`. When the group breaks: render `break_doc`.
+/**
+ * Create a text node from a borrowed string with explicit length.
+ * The string must outlive the document tree. Allows embedded NULs.
+ * @param arena Allocation arena.
+ * @param str   Pointer to the borrowed string data.
+ * @param len   Length of the string in bytes.
+ * @return A text document.
  */
-PP_API pp_doc * pp_alt(pp_arena *arena, pp_doc *flat_doc, pp_doc *break_doc);
+PP_API pp_doc * pp_text_borrowed(pp_arena *arena, const char *str, size_t len)
+    PP__NODISCARD PP__RETURNS_NONNULL PP__NONNULL(1, 2);
 
-/* Buffer `doc` and flush it just before the next line break. */
-PP_API pp_doc * pp_line_suffix(pp_arena *arena, pp_doc *doc);
+/**
+ * A line break that becomes a single space when flattened by pp_group().
+ * @param arena Allocation arena (unused).
+ * @return A line document.
+ */
+PP_API pp_doc * pp_line(pp_arena *arena) PP__NODISCARD PP__RETURNS_NONNULL;
 
-/* Force a line break if there are pending line suffixes; no-op otherwise. */
-PP_API pp_doc * pp_break_parent(pp_arena *arena);
+/**
+ * A line break that is never flattened (always breaks, even inside groups).
+ * @param arena Allocation arena (unused).
+ * @return A hardline document.
+ */
+PP_API pp_doc * pp_hardline(pp_arena *arena) PP__NODISCARD PP__RETURNS_NONNULL;
 
-/*
- * Convenience combinators
+/**
+ * A line break that becomes empty (zero-width) when flattened.
+ * @param arena Allocation arena (unused).
+ * @return A softline document.
+ */
+PP_API pp_doc * pp_softline(pp_arena *arena) PP__NODISCARD PP__RETURNS_NONNULL;
+
+/**
+ * Increase indentation by @p indent columns for all lines in @p doc.
+ * @param arena  Allocation arena.
+ * @param indent Number of columns to add.
+ * @param doc    The child document.
+ * @return A nest document (or @p doc unchanged if @p indent is 0).
+ */
+PP_API pp_doc * pp_nest(pp_arena *arena, uint32_t indent, pp_doc *doc)
+    PP__NODISCARD PP__RETURNS_NONNULL PP__NONNULL(1);
+
+/**
+ * Force indentation to column 0 for all lines in @p doc.
+ * Useful for content that must start at the beginning of the line regardless
+ * of nesting (e.g., Ruby embdocs: =begin/=end).
+ * @param arena Allocation arena.
+ * @param doc   The child document.
+ * @return A dedent document.
+ */
+PP_API pp_doc * pp_dedent(pp_arena *arena, pp_doc *doc)
+    PP__NODISCARD PP__RETURNS_NONNULL PP__NONNULL(1);
+
+/**
+ * Concatenate two documents: @p left followed by @p right.
+ * If either operand is nil, returns the other unchanged.
+ * @param arena Allocation arena.
+ * @param left  The left document.
+ * @param right The right document.
+ * @return The concatenation.
+ */
+PP_API pp_doc * pp_concat(pp_arena *arena, pp_doc *left, pp_doc *right)
+    PP__NODISCARD PP__RETURNS_NONNULL PP__NONNULL(1);
+
+/**
+ * Concatenate an array of documents.
+ * For small counts (2-4), builds an efficient binary chain. For larger counts,
+ * allocates a single flat node.
+ * @param arena Allocation arena.
+ * @param docs  Array of document pointers.
+ * @param count Number of elements in @p docs.
+ * @return The concatenation of all documents.
+ */
+PP_API pp_doc * pp_concat_many(pp_arena *arena, pp_doc **docs, size_t count)
+    PP__NODISCARD PP__RETURNS_NONNULL PP__NONNULL(1);
+
+/**
+ * Try to flatten @p doc onto one line; break if it doesn't fit within the
+ * rendering width.
+ * @param arena Allocation arena.
+ * @param doc   The child document.
+ * @return A group document.
+ */
+PP_API pp_doc * pp_group(pp_arena *arena, pp_doc *doc)
+    PP__NODISCARD PP__RETURNS_NONNULL PP__NONNULL(1);
+
+/**
+ * Choose between two documents based on the enclosing group's mode.
+ * @param arena     Allocation arena.
+ * @param flat_doc  Rendered when the group flattens.
+ * @param break_doc Rendered when the group breaks.
+ * @return An alt document.
+ */
+PP_API pp_doc * pp_alt(pp_arena *arena, pp_doc *flat_doc, pp_doc *break_doc)
+    PP__NODISCARD PP__RETURNS_NONNULL PP__NONNULL(1);
+
+/**
+ * Buffer @p doc and flush it just before the next line break. Useful for
+ * content that must appear after the current line's text but before the next
+ * line (e.g., Ruby heredoc bodies).
+ * @param arena Allocation arena.
+ * @param doc   The document to defer.
+ * @return A line-suffix document.
+ */
+PP_API pp_doc * pp_line_suffix(pp_arena *arena, pp_doc *doc)
+    PP__NODISCARD PP__RETURNS_NONNULL PP__NONNULL(1);
+
+/**
+ * Force a line break if there are pending line suffixes; no-op otherwise.
+ * Insert at points where buffered suffixes must be flushed even if no natural
+ * line break follows (e.g., before EOF).
+ * @param arena Allocation arena.
+ * @return A break-parent document.
+ */
+PP_API pp_doc * pp_break_parent(pp_arena *arena)
+    PP__NODISCARD PP__RETURNS_NONNULL PP__NONNULL(1);
+
+/** @} */
+
+/**
+ * @name Convenience combinators
+ * @{
  */
 
-/* Concatenate two docs with a separator in between. */
-PP_API pp_doc * pp_concat_sep(pp_arena *arena, pp_doc *sep, pp_doc *left, pp_doc *right);
+/**
+ * Concatenate two documents with a separator in between:
+ * @p left <> @p sep <> @p right.
+ * @param arena Allocation arena.
+ * @param sep   Separator document.
+ * @param left  Left document.
+ * @param right Right document.
+ * @return The concatenation with separator.
+ */
+PP_API pp_doc * pp_concat_sep(pp_arena *arena, pp_doc *sep, pp_doc *left, pp_doc *right)
+    PP__NODISCARD PP__RETURNS_NONNULL PP__NONNULL(1);
 
-/* Fold a list of documents with a separator between each pair. */
-PP_API pp_doc * pp_join(pp_arena *arena, pp_doc *sep, pp_doc **docs, size_t count);
+/**
+ * Fold a list of documents with a separator between each pair:
+ * docs[0] <> sep <> docs[1] <> sep <> ... <> docs[count-1].
+ * @param arena Allocation arena.
+ * @param sep   Separator document inserted between each pair.
+ * @param docs  Array of document pointers.
+ * @param count Number of elements in @p docs.
+ * @return The joined document.
+ */
+PP_API pp_doc * pp_join(pp_arena *arena, pp_doc *sep, pp_doc **docs, size_t count)
+    PP__NODISCARD PP__RETURNS_NONNULL PP__NONNULL(1);
 
-/* Surround: open <> nest(indent, line <> body) <> line <> close */
-PP_API pp_doc * pp_surround(pp_arena *arena, uint32_t indent, pp_doc *open, pp_doc *body, pp_doc *close);
+/**
+ * Surround a body with delimiters and nesting:
+ * @p open <> nest(@p indent, line <> @p body) <> line <> @p close.
+ * @param arena  Allocation arena.
+ * @param indent Nesting depth for the body.
+ * @param open   Opening delimiter document.
+ * @param body   Body document.
+ * @param close  Closing delimiter document.
+ * @return The surrounded document.
+ */
+PP_API pp_doc * pp_surround(pp_arena *arena, uint32_t indent, pp_doc *open, pp_doc *body, pp_doc *close)
+    PP__NODISCARD PP__RETURNS_NONNULL PP__NONNULL(1);
 
-/* Like text, but returns nil for NULL (useful for optional AST fields). */
-PP_API pp_doc * pp_text_or_nil(pp_arena *arena, const char *str);
+/**
+ * Create a text node from a string, or nil if the string is NULL.
+ * Useful for optional AST fields.
+ * @param arena Allocation arena.
+ * @param str   String pointer, or NULL.
+ * @return A text document, or nil if @p str is NULL.
+ */
+PP_API pp_doc * pp_text_or_nil(pp_arena *arena, const char *str)
+    PP__NODISCARD PP__RETURNS_NONNULL PP__NONNULL(1);
 
-/*
- * Concat helper macro — counts args automatically.
- *
- * Usage: pp_concats(arena, pp_text(arena, "a"), pp_line(arena), pp_text(arena, "b"))
+/**
+ * @def pp_concats(arena_, ...)
+ * Concatenate a variable number of documents. The count is determined
+ * automatically at compile time.
+ * @param arena_ Allocation arena.
+ * @param ...    Document pointers to concatenate.
+ * @return The concatenation of all arguments.
  */
 #define pp_concats(arena_, ...) \
     pp_concat_many((arena_), (pp_doc *[]) { __VA_ARGS__ }, sizeof((pp_doc *[]) { __VA_ARGS__ }) / sizeof(pp_doc *))
 
-/*
- * Rendering
+/** @} */
+
+/**
+ * @name Rendering
+ * @{
  */
 
-/* Render to a NUL-terminated string allocated via PP_MALLOC. Caller must
-   free with PP_FREE(). */
-PP_API char * pp_render(pp_doc *doc, uint32_t width);
+/**
+ * Render a document to a NUL-terminated string.
+ * The returned string is allocated via @c PP_MALLOC. The caller must free it
+ * with @c PP_FREE().
+ * @param doc   The document to render.
+ * @param width Target line width in columns.
+ * @return A newly allocated NUL-terminated string. Never NULL.
+ */
+PP_API char * pp_render(pp_doc *doc, uint32_t width)
+    PP__NODISCARD PP__RETURNS_NONNULL;
 
-/* Render into a caller-supplied buffer. Returns bytes written (excluding NUL),
- * or the required size (excluding NUL) if buf is NULL or too small. */
+/**
+ * Render a document into a caller-supplied buffer.
+ * @param doc     The document to render.
+ * @param width   Target line width in columns.
+ * @param buf     Destination buffer, or NULL to query the required size.
+ * @param bufsize Size of @p buf in bytes (including space for NUL).
+ * @return The number of bytes needed (excluding NUL). If @p buf is non-NULL
+ *         and large enough, the result is written and NUL-terminated.
+ */
 PP_API size_t pp_render_to(pp_doc *doc, uint32_t width, char *buf, size_t bufsize);
+
+/** @} */
 
 #ifdef __cplusplus
 }
@@ -161,11 +350,11 @@ PP_API size_t pp_render_to(pp_doc *doc, uint32_t width, char *buf, size_t bufsiz
 #endif
 
 #if defined(__GNUC__) || defined(__clang__)
-#    define PP__LIKELY(x) __builtin_expect(!!(x), 1)
-#    define PP__UNLIKELY(x) __builtin_expect(!!(x), 0)
+#    define PP__LIKELY(x_) __builtin_expect(!!(x_), 1)
+#    define PP__UNLIKELY(x_) __builtin_expect(!!(x_), 0)
 #else
-#    define PP__LIKELY(x) (x)
-#    define PP__UNLIKELY(x) (x)
+#    define PP__LIKELY(x_) (x_)
+#    define PP__UNLIKELY(x_) (x_)
 #endif
 
 static inline void *
@@ -188,13 +377,13 @@ pp__realloc(void *ptr, size_t sz) {
 
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 #    include <stdalign.h>
-#    define PP__ALIGNOF(T) alignof(T)
+#    define PP__ALIGNOF(T_) alignof(T_)
 #elif defined(__GNUC__) || defined(__clang__)
-#    define PP__ALIGNOF(T) __alignof__(T)
+#    define PP__ALIGNOF(T_) __alignof__(T_)
 #elif defined(_MSC_VER)
-#    define PP__ALIGNOF(T) __alignof(T)
+#    define PP__ALIGNOF(T_) __alignof(T_)
 #else
-#    define PP__ALIGNOF(T) offsetof(struct { char c_; T t_; }, t_)
+#    define PP__ALIGNOF(T_) offsetof(struct { char c_; T_ t_; }, t_)
 #endif
 
 /* -------------------------------------------------------------------------- */
@@ -230,9 +419,9 @@ pp__realloc(void *ptr, size_t sz) {
 #define PP__IGROUP_FW_BITS  13
 #define PP__IGROUP_FW_MAX   ((1u << PP__IGROUP_FW_BITS) - 1)
 
-#define PP__GET_TAG(p)   ((uintptr_t) (p) & PP__TAG_MASK)
-#define PP__IS_TAGGED(p) (PP__GET_TAG(p) != PP__TAG_PTR)
-#define PP__IS_NIL(p)    (PP__GET_TAG(p) == PP__TAG_NIL)
+#define PP__GET_TAG(p_)   ((uintptr_t) (p_) & PP__TAG_MASK)
+#define PP__IS_TAGGED(p_) (PP__GET_TAG(p_) != PP__TAG_PTR)
+#define PP__IS_NIL(p_)    (PP__GET_TAG(p_) == PP__TAG_NIL)
 
 /* Detect little-endian at compile time for optimized itext encoding. */
 #if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
@@ -243,18 +432,30 @@ pp__realloc(void *ptr, size_t sz) {
 #    define PP__LITTLE_ENDIAN 0
 #endif
 
+/**
+ * Portable flexible array member. C99 supports `data[]`, GCC supports
+ * `data[0]` as an extension, and older compilers require `data[1]`.
+ */
+#if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 199901L)
+#    define PP__FLEX_ARY_LEN   /* data[] */
+#elif defined(__GNUC__) && !defined(__STRICT_ANSI__)
+#    define PP__FLEX_ARY_LEN 0 /* data[0] */
+#else
+#    define PP__FLEX_ARY_LEN 1 /* data[1] */
+#endif
+
 /* -------------------------------------------------------------------------- */
 /* Internal types                                                             */
 /* -------------------------------------------------------------------------- */
 
-#define PP__BLOCK_INIT_SIZE  4096
-#define PP__BLOCK_MAX_SIZE   ((size_t) 1 << 20)
+#define PP__BLOCK_INIT_SIZE 4096
+#define PP__BLOCK_MAX_SIZE ((size_t) 1 << 20)
 
 typedef struct pp_block {
     struct pp_block *next;
     size_t capacity;
     size_t used;
-    char data[];
+    char data[PP__FLEX_ARY_LEN];
 } pp_block;
 
 struct pp_arena {
@@ -283,7 +484,11 @@ typedef struct { pp_doc base; const char *str; size_t len; } pp__text;
 typedef struct { pp_doc base; uint32_t indent; pp_doc *doc; } pp__nest;
 typedef struct { pp_doc base; pp_doc *doc; } pp__unary; /* dedent, group, suffix */
 typedef struct { pp_doc base; pp_doc *left; pp_doc *right; } pp__binary; /* concat, alt */
-typedef struct { pp_doc base; uint32_t count; pp_doc *children[]; } pp__concat_many;
+typedef struct pp__concat_many {
+    pp_doc   base;
+    uint32_t count;
+    pp_doc  *children[PP__FLEX_ARY_LEN];
+} pp__concat_many;
 
 static inline pp_doc *
 pp__make_itext(const char *str, uint32_t len) {
@@ -317,7 +522,7 @@ pp__get_flat_width(pp_doc *doc) {
 
 static pp_block *
 pp__block_new(size_t capacity) {
-    pp_block *blk = (pp_block *) pp__alloc(sizeof(pp_block) + capacity);
+    pp_block *blk = (pp_block *) pp__alloc(offsetof(pp_block, data) + capacity);
     blk->next = NULL;
     blk->capacity = capacity;
     blk->used = 0;
@@ -341,7 +546,6 @@ pp_arena_new(void) {
 
 PP_API void
 pp_arena_free(pp_arena *arena) {
-    if (!arena) return;
     pp_block *blk = arena->blocks;
     while (blk) {
         pp_block *next = blk->next;
@@ -353,7 +557,6 @@ pp_arena_free(pp_arena *arena) {
 
 PP_API void
 pp_arena_reset(pp_arena *arena) {
-    if (!arena) return;
     for (pp_block *blk = arena->blocks; blk; blk = blk->next)
         blk->used = 0;
     arena->current = arena->blocks;
@@ -412,8 +615,8 @@ pp__arena_alloc(pp_arena *arena, size_t size, size_t align) {
 /* -------------------------------------------------------------------------- */
 
 /* Allocate a typed node and set its tag. */
-#define PP__NEW(arena, TYPE, TAG) \
-    ((TYPE *) pp__doc_init(pp__arena_alloc((arena), sizeof(TYPE), PP__ALIGNOF(TYPE)), (TAG)))
+#define PP__NEW(arena_, TYPE_, TAG_) \
+    ((TYPE_ *) pp__doc_init(pp__arena_alloc((arena_), sizeof(TYPE_), PP__ALIGNOF(TYPE_)), (TAG_)))
 
 static inline pp_doc *
 pp__doc_init(void *ptr, pp__tag tag) {
@@ -504,7 +707,7 @@ pp_concat_many(pp_arena *arena, pp_doc **docs, size_t count) {
         default: break;
     }
 
-    size_t alloc_size = sizeof(pp__concat_many) + count * sizeof(pp_doc *);
+    size_t alloc_size = offsetof(pp__concat_many, children) + count * sizeof(pp_doc *);
     pp__concat_many *node = (pp__concat_many *) pp__arena_alloc(
         arena, alloc_size, PP__ALIGNOF(pp__concat_many));
     pp__doc_init(node, PP__CONCAT_MANY);
@@ -806,9 +1009,9 @@ more:
 
 dispatch: ;
         uintptr_t pp__val = (uintptr_t) node;
-        uintptr_t pp__tag = pp__val & PP__TAG_MASK;
+        uintptr_t pp__ptag = pp__val & PP__TAG_MASK;
 
-        if (pp__tag == PP__TAG_PTR) {
+        if (pp__ptag == PP__TAG_PTR) {
             switch (node->tag) {
                 case PP__TEXT: {
                     pp__text *txt = (pp__text *) node;
@@ -866,7 +1069,7 @@ dispatch: ;
                 default:
                     break;
             }
-        } else switch (pp__tag) {
+        } else switch (pp__ptag) {
             case PP__TAG_ITEXT: {
                 uint32_t len = (uint32_t) ((pp__val >> 3) & 7);
 #if PP__LITTLE_ENDIAN && (defined(__LP64__) || defined(_WIN64))
