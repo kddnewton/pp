@@ -202,6 +202,15 @@ PP_API size_t pp_render_to(pp_doc *doc, uint32_t width, char *buf, size_t bufsiz
 #define PP__IS_TAGGED(p) (PP__GET_TAG(p) != PP__TAG_PTR)
 #define PP__IS_NIL(p)    (PP__GET_TAG(p) == PP__TAG_NIL)
 
+/* Detect little-endian at compile time for optimized itext encoding. */
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+#  define PP__LITTLE_ENDIAN 1
+#elif defined(_WIN32)
+#  define PP__LITTLE_ENDIAN 1  /* Windows is always LE */
+#else
+#  define PP__LITTLE_ENDIAN 0
+#endif
+
 /* ------------------------------------------------------------------ */
 /*  Internal types                                                     */
 /* ------------------------------------------------------------------ */
@@ -268,8 +277,12 @@ typedef struct {
 static inline pp_doc *
 pp__make_itext(const char *str, uint32_t len) {
     uintptr_t val = PP__TAG_ITEXT | ((uintptr_t) len << 3);
+#if PP__LITTLE_ENDIAN
+    memcpy(((unsigned char *) &val) + 1, str, len);
+#else
     for (uint32_t idx = 0; idx < len; idx++)
         val |= ((uintptr_t) (unsigned char) str[idx]) << (8 + idx * 8);
+#endif
     return (pp_doc *) val;
 }
 
@@ -478,43 +491,31 @@ pp_concat(pp_arena *arena, pp_doc *left, pp_doc *right) {
 
 PP_API pp_doc *
 pp_concat_many(pp_arena *arena, pp_doc **docs, size_t count) {
-    if (count == 0) return pp_nil(arena);
-    if (count == 1) return docs[0];
-
-    /* Filter out nils and count real children. */
-    size_t real = 0;
-    for (size_t idx = 0; idx < count; idx++)
-        if (!PP__IS_NIL(docs[idx])) real++;
-    if (real == 0) return pp_nil(arena);
-    if (real == 1) {
-        for (size_t idx = 0; idx < count; idx++)
-            if (!PP__IS_NIL(docs[idx])) return docs[idx];
-    }
-    if (real == 2) {
-        pp_doc *left = NULL, *right = NULL;
-        for (size_t idx = 0; idx < count; idx++) {
-            if (!PP__IS_NIL(docs[idx])) {
-                if (!left) left = docs[idx]; else { right = docs[idx]; break; }
-            }
-        }
-        return pp_concat(arena, left, right);
+    switch (count) {
+    case 0: return pp_nil(arena);
+    case 1: return docs[0];
+    case 2: return pp_concat(arena, docs[0], docs[1]);
+    case 3: return pp_concat(arena, docs[0],
+                   pp_concat(arena, docs[1], docs[2]));
+    case 4: return pp_concat(arena, docs[0],
+                   pp_concat(arena, docs[1],
+                   pp_concat(arena, docs[2], docs[3])));
+    default: break;
     }
 
-    /* Allocate a flat CONCAT_MANY node. */
-    size_t alloc_size = sizeof(pp__concat_many) + real * sizeof(pp_doc *);
+    /* For 5+ children, allocate a flat CONCAT_MANY node.
+       Nils are kept — the layout loop skips them for free (tagged dispatch). */
+    size_t alloc_size = sizeof(pp__concat_many) + count * sizeof(pp_doc *);
     pp__concat_many *node = (pp__concat_many *) pp__arena_alloc(
         arena, alloc_size, PP__ALIGNOF(pp__concat_many));
     if (!node) return NULL;
     node->tag   = PP__CONCAT_MANY;
-    node->count = (uint32_t) real;
+    node->count = (uint32_t) count;
 
     uint32_t fw = 0;
-    size_t slot = 0;
     for (size_t idx = 0; idx < count; idx++) {
-        if (!PP__IS_NIL(docs[idx])) {
-            node->children[slot++] = docs[idx];
-            fw = pp__flat_width_add(fw, pp__get_flat_width(docs[idx]));
-        }
+        node->children[idx] = docs[idx];
+        fw = pp__flat_width_add(fw, pp__get_flat_width(docs[idx]));
     }
     node->flat_width = fw;
 
@@ -801,19 +802,11 @@ pp__layout(pp_doc *doc, uint32_t width, pp__buf *buf) {
         pp__mode mode = work.mode;
         pp_doc *node = work.doc;
 
-        /*
-         * Dispatch: check for tagged pointers first (no dereference),
-         * then fall through to the real-pointer switch.
-         *
-         * Tail-chase: CONCAT, NEST, DEDENT, GROUP, and ALT follow their
-         * child directly via goto instead of push+pop.
-         */
 dispatch: ;
         uintptr_t pp__val = (uintptr_t) node;
         uintptr_t pp__tag = pp__val & PP__TAG_MASK;
 
         if (PP__LIKELY(pp__tag == PP__TAG_PTR)) {
-            /* Real heap pointer — full switch dispatch. */
             switch (node->tag) {
             case PP__TEXT:
                 pp__buf_append(buf, node->data.text.str, node->data.text.len);
@@ -870,16 +863,21 @@ dispatch: ;
                     pp__flush_suffixes(&stack, &suffixes, indent, mode);
                 break;
 
-            default: /* PP__NIL and any future leaf tags */
+            default:
                 break;
             }
         } else switch (pp__tag) {
             case PP__TAG_ITEXT: {
                 uint32_t len = (uint32_t) ((pp__val >> 3) & 7);
-                char tmp[7];
+                uintptr_t tmp = pp__val;
+#if PP__LITTLE_ENDIAN
+                pp__buf_append(buf, ((const char *) &tmp) + 1, len);
+#else
+                char strbuf[7];
                 for (uint32_t idx = 0; idx < len; idx++)
-                    tmp[idx] = (char) (pp__val >> (8 + idx * 8));
-                pp__buf_append(buf, tmp, len);
+                    strbuf[idx] = (char) (pp__val >> (8 + idx * 8));
+                pp__buf_append(buf, strbuf, len);
+#endif
                 col += len;
                 break;
             }
@@ -916,7 +914,7 @@ dispatch: ;
                 }
                 break;
 
-            default: /* PP__TAG_NIL: do nothing */
+            default:
                 break;
         }
     }
