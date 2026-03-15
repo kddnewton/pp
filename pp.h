@@ -51,12 +51,13 @@ PP_API void      pp_arena_reset(pp_arena *arena);
 /* The empty document. */
 PP_API pp_doc *pp_nil(pp_arena *arena);
 
-/* A literal string (borrowed — must outlive the document tree). */
-PP_API pp_doc *pp_text(pp_arena *arena, const char *str);
+/* A string literal — length computed at compile time via sizeof. */
+#define pp_text(arena, lit) \
+    pp_text_borrowed((arena), (lit), sizeof(lit) - 1)
 
-/* A literal string with explicit length (borrowed — must outlive the
-   document tree; allows embedded NULs). */
-PP_API pp_doc *pp_text_len(pp_arena *arena, const char *str, size_t len);
+/* A borrowed string with explicit length (must outlive the document tree;
+   allows embedded NULs). */
+PP_API pp_doc *pp_text_borrowed(pp_arena *arena, const char *str, size_t len);
 
 /* A line break; when flattened by group(), becomes a single space. */
 PP_API pp_doc *pp_line(pp_arena *arena);
@@ -422,12 +423,7 @@ pp_nil(pp_arena *arena) {
 }
 
 PP_API pp_doc *
-pp_text(pp_arena *arena, const char *str) {
-    return pp_text_len(arena, str, strlen(str));
-}
-
-PP_API pp_doc *
-pp_text_len(pp_arena *arena, const char *str, size_t len) {
+pp_text_borrowed(pp_arena *arena, const char *str, size_t len) {
     if (len == 0) return pp_nil(arena);
     if (len <= PP__MAX_ITEXT) return pp__make_itext(str, (uint32_t) len);
     pp_doc *node = pp__doc_new(arena, PP__TEXT);
@@ -593,7 +589,7 @@ pp_surround(pp_arena *arena, uint32_t indent,
 PP_API pp_doc *
 pp_text_or_nil(pp_arena *arena, const char *str) {
     if (!str) return pp_nil(arena);
-    return pp_text(arena, str);
+    return pp_text_borrowed(arena, str, strlen(str));
 }
 
 /* ------------------------------------------------------------------ */

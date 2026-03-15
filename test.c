@@ -63,7 +63,7 @@ test_text(void) {
 static int
 test_text_len(void) {
     pp_arena *arena = pp_arena_create();
-    pp_doc *doc = pp_text_len(arena, "hello world", 5);
+    pp_doc *doc = pp_text_borrowed(arena, "hello world", 5);
     char *out = pp_render(doc, 80);
     ASSERT_STR_EQ(out, "hello");
     free(out);
