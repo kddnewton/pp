@@ -614,10 +614,10 @@ typedef struct {
 #define PP__STACK_INLINE_CAP 64
 
 typedef struct {
-    pp__work  inline_buf[PP__STACK_INLINE_CAP];
+    pp__work inline_buf[PP__STACK_INLINE_CAP];
     pp__work *items;
-    size_t    count;
-    size_t    cap;
+    size_t count;
+    size_t cap;
 } pp__stack;
 
 static inline void
@@ -638,16 +638,15 @@ pp__stack_grow(pp__stack *stk) {
         new_items = (pp__work *) pp__realloc(stk->items, new_cap * sizeof(pp__work));
     }
     stk->items = new_items;
-    stk->cap   = new_cap;
+    stk->cap = new_cap;
 }
 
 static inline void
 pp__stack_push(pp__stack *stk, uint32_t indent, pp__mode mode, pp_doc *doc) {
-    if (PP__UNLIKELY(stk->count == stk->cap))
-        pp__stack_grow(stk);
+    if (PP__UNLIKELY(stk->count == stk->cap)) pp__stack_grow(stk);
     stk->items[stk->count].indent = indent;
-    stk->items[stk->count].mode   = mode;
-    stk->items[stk->count].doc    = doc;
+    stk->items[stk->count].mode = mode;
+    stk->items[stk->count].doc = doc;
     stk->count++;
 }
 
@@ -658,8 +657,7 @@ pp__stack_pop(pp__stack *stk) {
 
 static inline void
 pp__stack_free(pp__stack *stk) {
-    if (stk->items != stk->inline_buf)
-        PP_FREE(stk->items);
+    if (stk->items != stk->inline_buf) PP_FREE(stk->items);
 }
 
 /* --- Output buffer --- */
@@ -675,8 +673,8 @@ typedef struct {
 static inline void
 pp__buf_init(pp__buf *buf) {
     buf->data = (char *) pp__alloc(PP__BUF_INIT_CAP);
-    buf->len  = 0;
-    buf->cap  = PP__BUF_INIT_CAP;
+    buf->len = 0;
+    buf->cap = PP__BUF_INIT_CAP;
 }
 
 static void
@@ -690,23 +688,20 @@ pp__buf_grow(pp__buf *buf, size_t need) {
 
 static inline void
 pp__buf_push(pp__buf *buf, char ch) {
-    if (PP__UNLIKELY(buf->len + 1 > buf->cap))
-        pp__buf_grow(buf, 1);
+    if (PP__UNLIKELY(buf->len + 1 > buf->cap)) pp__buf_grow(buf, 1);
     buf->data[buf->len++] = ch;
 }
 
 static inline void
 pp__buf_append(pp__buf *buf, const char *str, size_t len) {
-    if (PP__UNLIKELY(buf->len + len > buf->cap))
-        pp__buf_grow(buf, len);
+    if (PP__UNLIKELY(buf->len + len > buf->cap)) pp__buf_grow(buf, len);
     memcpy(buf->data + buf->len, str, len);
     buf->len += len;
 }
 
 static inline char *
 pp__buf_finish(pp__buf *buf) {
-    if (PP__UNLIKELY(buf->len + 1 > buf->cap))
-        pp__buf_grow(buf, 1);
+    if (PP__UNLIKELY(buf->len + 1 > buf->cap)) pp__buf_grow(buf, 1);
     buf->data[buf->len] = '\0';
     return buf->data;
 }
@@ -721,17 +716,17 @@ pp__buf_free(pp__buf *buf) {
 #define PP__SUFFIX_INLINE_CAP 4
 
 typedef struct {
-    pp__work  inline_buf[PP__SUFFIX_INLINE_CAP];
+    pp__work inline_buf[PP__SUFFIX_INLINE_CAP];
     pp__work *items;
-    size_t    count;
-    size_t    cap;
+    size_t count;
+    size_t cap;
 } pp__suffix_list;
 
 static inline void
 pp__suffix_init(pp__suffix_list *sl) {
     sl->items = sl->inline_buf;
     sl->count = 0;
-    sl->cap   = PP__SUFFIX_INLINE_CAP;
+    sl->cap = PP__SUFFIX_INLINE_CAP;
 }
 
 static void
@@ -745,23 +740,21 @@ pp__suffix_grow(pp__suffix_list *sl) {
         new_items = (pp__work *) pp__realloc(sl->items, new_cap * sizeof(pp__work));
     }
     sl->items = new_items;
-    sl->cap   = new_cap;
+    sl->cap = new_cap;
 }
 
 static inline void
 pp__suffix_push(pp__suffix_list *sl, uint32_t indent, pp__mode mode, pp_doc *doc) {
-    if (PP__UNLIKELY(sl->count == sl->cap))
-        pp__suffix_grow(sl);
+    if (PP__UNLIKELY(sl->count == sl->cap)) pp__suffix_grow(sl);
     sl->items[sl->count].indent = indent;
-    sl->items[sl->count].mode   = mode;
-    sl->items[sl->count].doc    = doc;
+    sl->items[sl->count].mode = mode;
+    sl->items[sl->count].doc = doc;
     sl->count++;
 }
 
 static inline void
 pp__suffix_free(pp__suffix_list *sl) {
-    if (sl->items != sl->inline_buf)
-        PP_FREE(sl->items);
+    if (sl->items != sl->inline_buf) PP_FREE(sl->items);
 }
 
 /* --- Layout engine --- */
