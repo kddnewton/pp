@@ -49,8 +49,17 @@ PP_API void pp_arena_reset(pp_arena *arena);
 /* The empty document. */
 PP_API pp_doc * pp_nil(pp_arena *arena);
 
-/* A string literal — length computed at compile time via sizeof. */
-#define pp_text(arena_, lit_) pp_text_borrowed((arena_), (lit_), sizeof(lit_) - 1)
+/* Text node from a string. For literals, the length is resolved at compile
+   time (sizeof on GCC/Clang, strlen folded by the optimizer on MSVC). For
+   runtime char * values, falls back to strlen correctly on all compilers. */
+#if defined(__GNUC__) || defined(__clang__)
+#    define pp_text(arena_, str_) \
+        pp_text_borrowed((arena_), (str_), \
+            __builtin_constant_p(str_) ? sizeof(str_) - 1 : strlen(str_))
+#else
+#    define pp_text(arena_, str_) \
+        pp_text_borrowed((arena_), (str_), strlen(str_))
+#endif
 
 /* A borrowed string with explicit length (must outlive the document tree). */
 PP_API pp_doc * pp_text_borrowed(pp_arena *arena, const char *str, size_t len);
@@ -255,11 +264,7 @@ struct pp_arena {
 };
 
 typedef enum {
-    PP__NIL,
     PP__TEXT,
-    PP__LINE,
-    PP__HARDLINE,
-    PP__SOFTLINE,
     PP__NEST,
     PP__DEDENT,
     PP__CONCAT,
@@ -792,6 +797,7 @@ pp__layout(pp_doc *doc, uint32_t width, pp__buf *buf) {
 
     uint32_t col = 0;
 
+more:
     while (stack.count > 0) {
         pp__work work = pp__stack_pop(&stack);
         uint32_t indent = work.indent;
@@ -863,15 +869,22 @@ dispatch: ;
         } else switch (pp__tag) {
             case PP__TAG_ITEXT: {
                 uint32_t len = (uint32_t) ((pp__val >> 3) & 7);
-                uintptr_t tmp = pp__val;
-#if PP__LITTLE_ENDIAN
-                pp__buf_append(buf, ((const char *) &tmp) + 1, len);
+#if PP__LITTLE_ENDIAN && (defined(__LP64__) || defined(_WIN64))
+                /* 8-byte store trick: write all 7 possible bytes in one
+                 * constant-size store (compiler inlines to a single mov). Extra
+                 * bytes past len sit in unused buffer capacity and are
+                 * overwritten by later writes or the NUL terminator. */
+                if (PP__UNLIKELY(buf->len + 8 > buf->cap))
+                    pp__buf_grow(buf, 8);
+                uintptr_t shifted = pp__val >> 8;
+                memcpy(buf->data + buf->len, &shifted, 8);
 #else
-                char strbuf[7];
+                if (PP__UNLIKELY(buf->len + len > buf->cap))
+                    pp__buf_grow(buf, len);
                 for (uint32_t idx = 0; idx < len; idx++)
-                    strbuf[idx] = (char) (pp__val >> (8 + idx * 8));
-                pp__buf_append(buf, strbuf, len);
+                    buf->data[buf->len + idx] = (char) (pp__val >> (8 + idx * 8));
 #endif
+                buf->len += len;
                 col += len;
                 break;
             }
@@ -918,15 +931,15 @@ dispatch: ;
         }
     }
 
-    if (suffixes.count > 0) {
-        for (size_t idx = 0; idx < suffixes.count; idx++) {
-            pp__work *sw = &suffixes.items[idx];
-            pp__buf sbuf;
-            pp__buf_init(&sbuf);
-            pp__layout(sw->doc, width, &sbuf);
-            pp__buf_append(buf, sbuf.data, sbuf.len);
-            pp__buf_free(&sbuf);
+    /* Flush any remaining suffixes by pushing them onto the work stack and
+     * continuing the loop — avoids recursive pp__layout calls. */
+    if (PP__UNLIKELY(suffixes.count > 0)) {
+        for (size_t idx = suffixes.count; idx > 0; idx--) {
+            pp__work *sw = &suffixes.items[idx - 1];
+            pp__stack_push(&stack, sw->indent, sw->mode, sw->doc);
         }
+        suffixes.count = 0;
+        goto more;
     }
 
     pp__suffix_free(&suffixes);
