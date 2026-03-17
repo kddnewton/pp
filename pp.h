@@ -13,6 +13,8 @@
  * Options (define before including):
  * - @c PP_STATIC — make all functions static.
  * - @c PP_MALLOC / @c PP_REALLOC / @c PP_FREE — plug in a custom allocator.
+ * - @c PP_FREE_SIZED — sized deallocation (auto-detected on C23, falls back
+ *   to @c PP_FREE).
  */
 
 #ifndef PP_H
@@ -353,6 +355,13 @@ PP_API size_t pp_render_to(pp_doc *doc, uint32_t width, char *buf, size_t bufsiz
 #ifndef PP_FREE
 #    define PP_FREE(ptr) free(ptr)
 #endif
+#ifndef PP_FREE_SIZED
+#    if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 202311L)
+#        define PP_FREE_SIZED(ptr, sz) free_sized(ptr, sz)
+#    else
+#        define PP_FREE_SIZED(ptr, sz) PP_FREE(ptr)
+#    endif
+#endif
 
 #if defined(__GNUC__) || defined(__clang__)
 #    define PP__LIKELY(x_) __builtin_expect(!!(x_), 1)
@@ -562,10 +571,10 @@ pp_arena_free(pp_arena *arena) {
     pp_block *blk = arena->blocks;
     while (blk) {
         pp_block *next = blk->next;
-        PP_FREE(blk);
+        PP_FREE_SIZED(blk, offsetof(pp_block, data) + blk->capacity);
         blk = next;
     }
-    PP_FREE(arena);
+    PP_FREE_SIZED(arena, sizeof(pp_arena));
 }
 
 PP_API void
@@ -894,7 +903,8 @@ pp__stack_pop(pp__stack *stk) {
 
 PP__INLINE void
 pp__stack_free(pp__stack *stk) {
-    if (stk->items != stk->inline_buf) PP_FREE(stk->items);
+    if (stk->items != stk->inline_buf)
+        PP_FREE_SIZED(stk->items, stk->cap * sizeof(pp__work));
 }
 
 /* --- Output buffer --- */
@@ -945,7 +955,7 @@ pp__buf_finish(pp__buf *buf) {
 
 PP__INLINE void
 pp__buf_free(pp__buf *buf) {
-    PP_FREE(buf->data);
+    PP_FREE_SIZED(buf->data, buf->cap);
 }
 
 /* --- Suffix list --- */
@@ -991,7 +1001,8 @@ pp__suffix_push(pp__suffix_list *sl, uint32_t indent, pp__mode mode, pp_doc *doc
 
 PP__INLINE void
 pp__suffix_free(pp__suffix_list *sl) {
-    if (sl->items != sl->inline_buf) PP_FREE(sl->items);
+    if (sl->items != sl->inline_buf)
+        PP_FREE_SIZED(sl->items, sl->cap * sizeof(pp__work));
 }
 
 /* --- Layout engine --- */
