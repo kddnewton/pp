@@ -35,7 +35,11 @@ extern "C" {
 
 /** @cond INTERNAL */
 #if defined(__GNUC__) || defined(__clang__)
-#    define PP__NODISCARD       __attribute__((warn_unused_result))
+#    if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L
+#        define PP__NODISCARD   [[nodiscard]]
+#    else
+#        define PP__NODISCARD   __attribute__((warn_unused_result))
+#    endif
 #    define PP__RETURNS_NONNULL __attribute__((returns_nonnull))
 #    define PP__NONNULL(...)    __attribute__((nonnull(__VA_ARGS__)))
 #elif defined(_MSC_VER) && _MSC_VER >= 1700
@@ -396,18 +400,21 @@ pp__realloc(void *ptr, size_t sz) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Portable alignof                                                           */
+/* Portable alignment                                                         */
 /* -------------------------------------------------------------------------- */
 
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
-#    include <stdalign.h>
-#    define PP__ALIGNOF(T_) alignof(T_)
+#    define PP__ALIGNOF(T_) _Alignof(T_)
+#    define PP__ALIGNAS(n_) _Alignas(n_)
 #elif defined(__GNUC__) || defined(__clang__)
 #    define PP__ALIGNOF(T_) __alignof__(T_)
+#    define PP__ALIGNAS(n_) __attribute__((aligned(n_)))
 #elif defined(_MSC_VER)
 #    define PP__ALIGNOF(T_) __alignof(T_)
+#    define PP__ALIGNAS(n_) __declspec(align(n_))
 #else
 #    define PP__ALIGNOF(T_) offsetof(struct { char c_; T_ t_; }, t_)
+#    define PP__ALIGNAS(n_)
 #endif
 
 /* -------------------------------------------------------------------------- */
@@ -502,7 +509,13 @@ typedef enum {
 
 #define PP__WIDTH_INF UINT32_MAX
 
-struct pp_doc { pp__tag tag; uint32_t flat_width; };
+struct pp_doc { PP__ALIGNAS(8) pp__tag tag; uint32_t flat_width; };
+
+/* Tagged pointers require pp_doc to be 8-byte aligned so the low 3 bits are
+ * free for tags. Verify at compile time when the compiler supports it. */
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(_Alignof(pp_doc) >= 8, "pp_doc must be 8-byte aligned for tagged pointers");
+#endif
 typedef struct { pp_doc base; const char *str; size_t len; } pp__text;
 typedef struct { pp_doc base; uint32_t indent; pp_doc *doc; } pp__nest;
 typedef struct { pp_doc base; pp_doc *doc; } pp__unary; /* dedent, group, suffix */
